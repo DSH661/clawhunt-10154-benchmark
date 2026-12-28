@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" font-family="Arial, Helvetica, sans-serif">
+<rect width="960" height="540" fill="#050914"/>
+<text x="24" y="28" fill="#94a3b8" font-size="16">WIREFRAME B - BATTLE SCENE (16:9 playfield 960x540)</text>
+<polygon points="480,452 494,484 480,478 466,484" fill="#e8f4ff"/><rect x="478" y="460" width="4" height="16" fill="#38d6ff"/>
+<rect x="477" y="421" width="6" height="16" fill="#ffe066"/><rect x="477" y="391" width="6" height="16" fill="#ffe066"/>
+<polygon points="240,166 256,134 240,143 224,134" fill="#ff5d73"/>
+<polygon points="700,110 718,130 700,150 682,130" fill="#b388ff"/>
+<polygon points="360,170 377,180 377,200 360,210 343,200 343,180" fill="#ffb347"/>
+<rect x="590" y="230" width="20" height="20" fill="#ff8a65"/>
+<rect x="420" y="70" width="120" height="60" rx="14" fill="#ff4d6d"/><rect x="400" y="54" width="160" height="8" fill="#2a0f18"/><rect x="400" y="54" width="120" height="8" fill="#ff4d6d"/>
+<circle cx="300" cy="320" r="7" fill="#ff4d8d"/><circle cx="480" cy="300" r="7" fill="#ff4d8d"/><circle cx="640" cy="340" r="7" fill="#ff4d8d"/>
+<circle cx="152" cy="342" r="12" fill="#3ddc97"/><text x="148" y="347" fill="#04121f" font-size="14">S</text>
+<circle cx="812" cy="392" r="12" fill="#4db8ff"/><text x="808" y="397" fill="#04121f" font-size="14">D</text>
+<rect x="0" y="506" width="960" height="34" fill="#0b1220"/>
+<text x="24" y="528" fill="#94a3b8" font-size="14">MOVE: Arrows / WASD    PAUSE: P    RESTART: R    POINTER: drag on canvas</text>
+</svg>
