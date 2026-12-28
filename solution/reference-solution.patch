@@ -1,0 +1,6949 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..d0a6644
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,54 @@
++# 星港防线 · Starport Defense（参考成品）
++
++纯 HTML + CSS + 原生 JavaScript + Canvas 2D 的 2D 纵向太空射击网页游戏；**零第三方依赖、零构建步骤、零网络请求**，可离线运行。
++
++## 运行
++
++```powershell
++# 方式 1：任意静态服务器（推荐，便于手机在同一局域网打开）
++python -m http.server 8080
++# 浏览器打开 http://127.0.0.1:8080/
++
++# 方式 2：直接双击 index.html（file:// 同样可运行，脚本均为经典脚本）
++```
++
++## 操作
++
++| 输入 | 作用 |
++|---|---|
++| 方向键 / WASD | 移动飞船（每 tick 5 逻辑像素，x∈[14,946]，y∈[14,526]） |
++| 指针 / 触控（画布上滑动） | 飞船直接跟随指针位置 |
++| P 键 / 「暂停」按钮 | 暂停 / 继续 |
++| R 键 / 「重新开始」按钮 | 以当前种子与难度重新开局 |
++| Enter / Space / 「开始游戏」按钮 | 开始游戏；结束/胜利后重新开始 |
++| 难度下拉框 | 休闲（5 命）/ 标准（3 命）/ 专家（2 命、更快） |
++
++## 文件
++
++```
++index.html            页面骨架：HUD、画布 #game-canvas (960×540)、遮罩 #overlay、控制条
++css/style.css         布局与 HUD 样式（16:9 响应式、对比度 ≥ 4.5:1）
++js/engine.js          确定性内核（UMD：浏览器 window.SFEngine / Node require）
++js/render.js          Canvas 2D 渲染（视差星空、飞船、敌机、弹幕、道具、Boss 血条）
++js/audio.js           WebAudio 合成音效（无音频文件，全部 try/catch 保护）
++js/input.js           键盘 / 指针 / 按钮映射
++js/main.js            引导：HUD 同步、最高分 localStorage（键 sf_highscore）、rAF 固定步长循环、window.__game
++tests/engine.test.js  Node 内置测试（15 项）
++tests/fixtures/       engine.test.js 用到的输入回放夹具
++```
++
++## 规则摘要（完整规格见 `task/docs/GAME_SPEC.md`）
++
++- 固定步长 1/60 s；所有随机性来自 mulberry32 PRNG（状态由种子决定）；引擎不使用 `Math.random` / `Date`。
++- 5 波敌袭：6 / 8 / 10 / 12 只（直线 dart、蛇形 weaver、分裂 splitter），第 5 波为 Boss（60 HP）+ 2 架 dart；全部清场即胜利。
++- 玩家自动开火；击杀累计连击（4 杀升 1 档倍率，最高 ×4，180 tick 无击杀断连）；每 5 杀掉落道具（散射升级 S / 护盾 D）。
++- 受击后 90 tick 无敌；护盾抵挡一次伤害并给 60 tick 无敌；生命归零 → 游戏结束。
++- 测试接口 `window.__game`：`reset(seed, difficulty)`、`start()`、`step(n)`、`snapshot()`、`key(code, down)`、`pointer(x, y)`（另附 `pause()` / `resume()`）。
++
++## 自检
++
++```powershell
++node --test tests/engine.test.js          # 15 pass
++# 浏览器打开 index.html 或在控制台：
++#   __game.reset(20260227, 'standard'); __game.start(); __game.step(300); __game.snapshot()
++```
+diff --git a/css/style.css b/css/style.css
+new file mode 100644
+index 0000000..63cde94
+--- /dev/null
++++ b/css/style.css
+@@ -0,0 +1,180 @@
++/* 星港防线 / Starport Defense — layout & HUD */
++* { box-sizing: border-box; }
++
++html, body {
++  margin: 0;
++  padding: 0;
++  height: 100%;
++  background: #03050c;
++  color: #f1f5ff;
++  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
++  overflow: hidden;
++}
++
++#app {
++  height: 100vh;
++  width: 100vw;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: flex-start;
++  gap: 6px;
++  padding: 8px 12px 6px;
++  background: #03050c;
++}
++
++#topbar {
++  width: min(100%, 1000px);
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 16px;
++  padding: 4px 8px;
++  background: #0b1220;
++  border: 1px solid #1d2b4a;
++  border-radius: 10px;
++}
++
++#game-title {
++  margin: 0;
++  font-size: 22px;
++  letter-spacing: 2px;
++  color: #8fe3ff;
++  white-space: nowrap;
++}
++
++#hud {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 6px 16px;
++  justify-content: flex-end;
++  background: #0b1220;
++  color: #f8fafc;
++}
++
++.hud-item {
++  display: flex;
++  align-items: baseline;
++  gap: 6px;
++  padding: 2px 8px;
++  border-radius: 6px;
++  background: #0b1220;
++}
++
++.hud-label {
++  font-size: 13px;
++  color: #cbd5e1;
++}
++
++.hud-value {
++  font-size: 18px;
++  font-weight: 700;
++  color: #f8fafc;
++  font-variant-numeric: tabular-nums;
++  min-width: 26px;
++  text-align: right;
++}
++
++#stage {
++  position: relative;
++  width: min(96vw, calc((100vh - 130px) * 16 / 9), 960px);
++  aspect-ratio: 16 / 9;
++  border: 1px solid #2a3f66;
++  border-radius: 12px;
++  overflow: hidden;
++  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
++  background: #050914;
++}
++
++#game-canvas {
++  display: block;
++  width: 100%;
++  height: 100%;
++  image-rendering: auto;
++  touch-action: none;
++}
++
++.overlay {
++  position: absolute;
++  inset: 0;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  gap: 14px;
++  text-align: center;
++  padding: 20px;
++  background: rgba(3, 7, 18, 0.78);
++  backdrop-filter: blur(2px);
++}
++
++.overlay.hidden { display: none; }
++
++#overlay-title {
++  margin: 0;
++  font-size: 44px;
++  letter-spacing: 6px;
++  color: #8fe3ff;
++  text-shadow: 0 0 18px rgba(56, 214, 255, 0.55);
++}
++
++#overlay-text {
++  margin: 0;
++  font-size: 17px;
++  color: #dbe7ff;
++  max-width: 640px;
++  line-height: 1.6;
++}
++
++#overlay-actions {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  flex-wrap: wrap;
++  justify-content: center;
++}
++
++.select-label { color: #cbd5e1; font-size: 15px; }
++
++select, button {
++  font-family: inherit;
++  font-size: 16px;
++  padding: 8px 18px;
++  border-radius: 8px;
++  border: 1px solid #2f4f86;
++  background: #12203a;
++  color: #f1f5ff;
++  cursor: pointer;
++}
++
++select:focus-visible, button:focus-visible {
++  outline: 2px solid #38d6ff;
++  outline-offset: 2px;
++}
++
++button:hover { background: #1b3057; }
++
++#btn-start {
++  background: #0e7490;
++  border-color: #38d6ff;
++  font-weight: 700;
++}
++
++#btn-start:hover { background: #0891b2; }
++
++#controls {
++  width: min(100%, 1000px);
++  display: flex;
++  align-items: center;
++  gap: 14px;
++  flex-wrap: wrap;
++  padding: 4px 8px;
++  font-size: 13px;
++  color: #94a3b8;
++  background: #0b1220;
++  border: 1px solid #1d2b4a;
++  border-radius: 10px;
++}
++
++#controls .spacer { flex: 1; }
++#controls button { padding: 5px 14px; font-size: 14px; }
+diff --git a/index.html b/index.html
+index 904d733..f05caf2 100644
+--- a/index.html
++++ b/index.html
+@@ -3,13 +3,55 @@
+ <head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-  <title>星港防线（起始骨架 · 未实现）</title>
++  <title>星港防线 · Starport Defense</title>
++  <link rel="icon" href="data:,">
++  <link rel="stylesheet" href="css/style.css">
+ </head>
+ <body>
+-  <h1>星港防线 · 起始骨架</h1>
+-  <p>本题为 Visual Coding 网页游戏题：请依据 <code>task/TASK.md</code> 的三轮原始需求、
+-  <code>task/docs/GAME_SPEC.md</code> 的数值与接口规格、<code>task/docs/wireframes/</code> 的参考设计稿、
+-  <code>task/data/</code> 的固定种子数据与输入回放，从零交付可运行、可交互、可渲染的「星港防线」太空射击网页游戏。</p>
+-  <p>当前骨架尚未实现任何功能（无画布、无引擎、无 window.__game）。</p>
++  <div id="app">
++    <header id="topbar">
++      <h1 id="game-title">星港防线</h1>
++      <div id="hud" aria-label="游戏状态">
++        <div class="hud-item"><span class="hud-label">得分</span><span id="hud-score" class="hud-value">0</span></div>
++        <div class="hud-item"><span class="hud-label">生命</span><span id="hud-hp" class="hud-value">3</span></div>
++        <div class="hud-item"><span class="hud-label">波次</span><span id="hud-wave" class="hud-value">0/5</span></div>
++        <div class="hud-item"><span class="hud-label">连击</span><span id="hud-combo" class="hud-value">0</span></div>
++        <div class="hud-item"><span class="hud-label">最高分</span><span id="hud-high" class="hud-value">0</span></div>
++      </div>
++    </header>
++
++    <main id="stage">
++      <canvas id="game-canvas" width="960" height="540" aria-label="星港防线游戏画布"></canvas>
++      <div id="overlay" class="overlay">
++        <h2 id="overlay-title">星港防线</h2>
++        <p id="overlay-text">守住星港：击退 5 波敌袭并击败舰队旗舰。</p>
++        <div id="overlay-actions">
++          <label for="difficulty-select" class="select-label">难度</label>
++          <select id="difficulty-select" aria-label="难度选择">
++            <option value="casual">休闲</option>
++            <option value="standard" selected>标准</option>
++            <option value="expert">专家</option>
++          </select>
++          <button id="btn-start" type="button">开始游戏</button>
++        </div>
++      </div>
++    </main>
++
++    <footer id="controls">
++      <span class="hint">移动：方向键 / WASD</span>
++      <span class="hint">暂停：P</span>
++      <span class="hint">重开：R</span>
++      <span class="hint">触控 / 指针：在画布上滑动</span>
++      <span class="spacer"></span>
++      <button id="btn-pause" type="button">暂停</button>
++      <button id="btn-restart" type="button">重新开始</button>
++    </footer>
++  </div>
++
++  <script src="js/engine.js"></script>
++  <script src="js/render.js"></script>
++  <script src="js/audio.js"></script>
++  <script src="js/input.js"></script>
++  <script src="js/main.js"></script>
+ </body>
+ </html>
+diff --git a/js/audio.js b/js/audio.js
+new file mode 100644
+index 0000000..750ccbf
+--- /dev/null
++++ b/js/audio.js
+@@ -0,0 +1,57 @@
++/* 星港防线 — WebAudio synthesised sound effects (no audio files, all calls guarded). */
++(function (root) {
++  'use strict';
++
++  function createAudio() {
++    var actx = null;
++    var enabled = true;
++
++    function ensure() {
++      if (!enabled) return null;
++      try {
++        var AC = root.AudioContext || root.webkitAudioContext;
++        if (!AC) { enabled = false; return null; }
++        if (!actx) actx = new AC();
++      } catch (err) {
++        enabled = false;
++        return null;
++      }
++      return actx;
++    }
++
++    function unlock() {
++      try {
++        var a = ensure();
++        if (a && a.state === 'suspended' && typeof a.resume === 'function') a.resume();
++      } catch (err) { /* ignore */ }
++    }
++
++    function tone(freq, dur, type, gain) {
++      try {
++        var a = ensure();
++        if (!a) return;
++        var osc = a.createOscillator();
++        var g = a.createGain();
++        osc.type = type || 'square';
++        osc.frequency.value = freq;
++        g.gain.value = gain || 0.04;
++        g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
++        osc.connect(g);
++        g.connect(a.destination);
++        osc.start();
++        osc.stop(a.currentTime + dur);
++      } catch (err) { /* ignore */ }
++    }
++
++    return {
++      unlock: unlock,
++      shoot: function () { tone(880, 0.06, 'square', 0.025); },
++      boom: function () { tone(180, 0.16, 'sawtooth', 0.06); },
++      hit: function () { tone(90, 0.28, 'triangle', 0.09); },
++      powerup: function () { tone(1320, 0.12, 'sine', 0.05); },
++      wave: function () { tone(440, 0.2, 'sine', 0.05); }
++    };
++  }
++
++  root.SFXAudio = { createAudio: createAudio };
++})(typeof globalThis !== 'undefined' ? globalThis : this);
+diff --git a/js/engine.js b/js/engine.js
+new file mode 100644
+index 0000000..34720e9
+--- /dev/null
++++ b/js/engine.js
+@@ -0,0 +1,385 @@
++/* 星港防线 / Starport Defense — deterministic simulation core.
++ * Pure logic: no DOM, no timers, no Math.random, no Date. UMD: browser global SFEngine, Node require().
++ * Implements GAME_SPEC.md v1.0 (fixed step 1/60s, mulberry32 PRNG, 5 waves).
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) module.exports = factory();
++  else root.SFEngine = factory();
++})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  var WIDTH = 960, HEIGHT = 540, DT = 1 / 60;
++
++  var PLAYER_R = 14, PLAYER_SPEED = 5, PLAYER_START_X = 480, PLAYER_START_Y = 480;
++  var X_MIN = 14, X_MAX = 946, Y_MIN = 14, Y_MAX = 526;
++  var FIRE_Y_OFFSET = 16, BULLET_R = 4, BULLET_OFFSCREEN_Y = -20, BULLET_OFFSCREEN_X = 20;
++  var COMBO_WINDOW = 180, COMBO_STEP = 4, COMBO_MAX_MULT = 4;
++  var POWERUP_R = 12, POWERUP_VY = 1.5, POWERUP_DROP_EVERY = 5;
++  var INVULN_HIT = 90, INVULN_SHIELD = 60;
++
++  var TOTAL_WAVES = 5, WAVE_FIRST_SPAWN_DELAY = 30, WAVE_SPAWN_SPACING = 30, WAVE_CLEAR_DELAY = 60;
++  var WAVE_KINDS = {
++    1: ['dart'],
++    2: ['dart', 'weaver'],
++    3: ['dart', 'weaver', 'splitter'],
++    4: ['dart', 'weaver', 'splitter']
++  };
++  var WAVE_COUNT = { 1: 6, 2: 8, 3: 10, 4: 12 };
++  var SPAWN_X_MIN = 80, SPAWN_X_SPAN = 801;
++
++  var BOSS_HOVER_Y = 110, BOSS_AMP = 240, BOSS_FREQ = 0.003, BOSS_FIRE_PERIOD = 40;
++  var BOSS_BULLET_OFFSET_Y = 50, BOSS_BULLET_VX = [-1.2, 0, 1.2], BOSS_BULLET_VY = 3;
++  var EBULLET_R = 6, EBULLET_Y_MAX = 560;
++
++  var DIFFS = {
++    casual:   { hp: 5, enemySpeed: 0.85, fireInterval: 10, bulletSpeed: 0.85 },
++    standard: { hp: 3, enemySpeed: 1.0,  fireInterval: 12, bulletSpeed: 1.0 },
++    expert:   { hp: 2, enemySpeed: 1.25, fireInterval: 14, bulletSpeed: 1.25 }
++  };
++
++  var ENEMY_STATS = {
++    dart:     { hp: 2,  r: 16, vy: 1.6, score: 100, freq: 0 },
++    weaver:   { hp: 3,  r: 18, vy: 1.4, score: 150, freq: 0.01 },
++    splitter: { hp: 4,  r: 20, vy: 1.2, score: 200, freq: 0 },
++    shard:    { hp: 1,  r: 10, vy: 2.0, score: 50,  freq: 0 },
++    boss:     { hp: 60, r: 56, vy: 1.0, score: 2000, freq: 0 }
++  };
++
++  var SPREAD_BULLETS = {
++    1: [[0, -10]],
++    2: [[0, -10], [-2.2, -9.6], [2.2, -9.6]],
++    3: [[0, -10.5], [-1.8, -10.2], [1.8, -10.2], [-3.6, -9], [3.6, -9]]
++  };
++
++  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
++  function r3(v) { return Math.floor(v * 1000 + 0.5) / 1000; }
++  function waveFn(p) {
++    var frac = p - Math.floor(p);
++    return 4 * Math.abs(frac - 0.5) - 1;
++  }
++  function overlap(ax, ay, ar, bx, by, br) {
++    var dx = ax - bx, dy = ay - by, rr = ar + br;
++    return dx * dx + dy * dy <= rr * rr;
++  }
++
++  function Engine(seed, difficulty) {
++    this.reset(seed, difficulty);
++  }
++
++  Engine.prototype.reset = function (seed, difficulty) {
++    if (seed !== undefined && seed !== null) this.seed = (seed >>> 0);
++    if (difficulty !== undefined && difficulty !== null) this.difficulty = difficulty;
++    if (this.seed === undefined) this.seed = 20260227;
++    if (this.difficulty === undefined) this.difficulty = 'standard';
++    var d = DIFFS[this.difficulty] || DIFFS.standard;
++    this.rngState = this.seed >>> 0;
++    this.tick = 0;
++    this.phase = 'ready';
++    this.wave = 0;
++    this.score = 0;
++    this.combo = 0;
++    this.comboTimer = 0;
++    this.kills = 0;
++    this.nextId = 1;
++    this.player = {
++      x: PLAYER_START_X, y: PLAYER_START_Y,
++      hp: d.hp, maxHp: d.hp, invuln: 0, shield: 0, spread: 1
++    };
++    this.keys = {};
++    this.bullets = [];
++    this.enemies = [];
++    this.ebullets = [];
++    this.powerups = [];
++    this.queue = [];
++    this.waveClearAt = null;
++  };
++
++  Engine.prototype.restart = function () {
++    this.reset(this.seed, this.difficulty);
++    this.start();
++  };
++
++  Engine.prototype.start = function () {
++    if (this.phase !== 'ready') return false;
++    this.phase = 'playing';
++    this.tick = 0;
++    this.wave = 1;
++    this._startWave(1);
++    return true;
++  };
++
++  // mulberry32-flavoured PRNG (see GAME_SPEC.md §2.1)
++  Engine.prototype.nextRand = function () {
++    var s = (this.rngState + 0x6D2B79F5) | 0;
++    this.rngState = s >>> 0;
++    var t = (s ^ (s >>> 15)) | 0;
++    t = Math.imul(t, s | 1);
++    var a = (t ^ (t >>> 7)) | 0;
++    var b = t | 61;
++    t = (t + Math.imul(a, b)) | 0;
++    var r = (t ^ (t >>> 14)) >>> 0;
++    return r / 4294967296;
++  };
++
++  Engine.prototype.key = function (code, down) {
++    down = !!down;
++    if (down) {
++      if (code === 'Enter' || code === 'Space') {
++        if (this.phase === 'ready') this.start();
++        else if (this.phase === 'gameover' || this.phase === 'victory') this.restart();
++        return;
++      }
++      if (code === 'KeyP') {
++        if (this.phase === 'playing') this.phase = 'paused';
++        else if (this.phase === 'paused') this.phase = 'playing';
++        return;
++      }
++      if (code === 'KeyR') { this.restart(); return; }
++    }
++    this.keys[code] = down;
++  };
++
++  Engine.prototype.pointer = function (x, y) {
++    if (this.phase === 'playing') {
++      var p = this.player;
++      p.x = clamp(+x, X_MIN, X_MAX);
++      p.y = clamp(+y, Y_MIN, Y_MAX);
++    }
++  };
++
++  Engine.prototype._startWave = function (w) {
++    this.wave = w;
++    this.waveClearAt = null;
++    var base = this.tick, i;
++    if (w <= 4) {
++      var kinds = WAVE_KINDS[w], count = WAVE_COUNT[w];
++      for (i = 0; i < count; i++) {
++        var kind = kinds[Math.floor(this.nextRand() * kinds.length)];
++        var bx = SPAWN_X_MIN + Math.floor(this.nextRand() * SPAWN_X_SPAN);
++        this.queue.push({ atTick: base + WAVE_FIRST_SPAWN_DELAY + i * WAVE_SPAWN_SPACING, kind: kind, x: bx });
++      }
++    } else {
++      this.queue.push({ atTick: base + 30, kind: 'boss', x: 480 });
++      this.queue.push({ atTick: base + 90, kind: 'dart', x: 200 });
++      this.queue.push({ atTick: base + 120, kind: 'dart', x: 760 });
++    }
++  };
++
++  Engine.prototype._spawnEnemy = function (ev) {
++    var st = ENEMY_STATS[ev.kind];
++    this.enemies.push({
++      id: this.nextId, kind: ev.kind, x: ev.x, y: -st.r,
++      hp: st.hp, maxHp: st.hp, r: st.r, age: 0, baseX: ev.x, vx: 0, vy: st.vy
++    });
++    this.nextId += 1;
++  };
++
++  Engine.prototype._spawnShard = function (x, y, vx) {
++    var st = ENEMY_STATS.shard;
++    this.enemies.push({
++      id: this.nextId, kind: 'shard', x: x, y: y,
++      hp: st.hp, maxHp: st.hp, r: st.r, age: 0, baseX: x, vx: vx, vy: st.vy
++    });
++    this.nextId += 1;
++  };
++
++  Engine.prototype.hitPlayer = function () {
++    if (this.phase !== 'playing') return;
++    var p = this.player;
++    if (p.invuln > 0) return;
++    if (p.shield > 0) { p.shield = 0; p.invuln = INVULN_SHIELD; return; }
++    p.hp -= 1;
++    p.invuln = INVULN_HIT;
++    if (p.hp <= 0) { p.hp = 0; this.phase = 'gameover'; }
++  };
++
++  Engine.prototype.step = function (n) {
++    n = n === undefined ? 1 : (n | 0);
++    for (var i = 0; i < n; i++) {
++      if (this.phase !== 'playing') break;
++      this._tick();
++    }
++  };
++
++  Engine.prototype._tick = function () {
++    var d = DIFFS[this.difficulty] || DIFFS.standard;
++    var p = this.player, keys = this.keys, i, b, e, k;
++    var spd = d.enemySpeed;
++
++    // A. clock
++    this.tick += 1;
++    // B. invulnerability countdown
++    if (p.invuln > 0) p.invuln -= 1;
++    // C. keyboard movement (no diagonal normalisation)
++    var dx = ((keys.ArrowRight || keys.KeyD) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA) ? 1 : 0);
++    var dy = ((keys.ArrowDown || keys.KeyS) ? 1 : 0) - ((keys.ArrowUp || keys.KeyW) ? 1 : 0);
++    p.x = clamp(p.x + dx * PLAYER_SPEED, X_MIN, X_MAX);
++    p.y = clamp(p.y + dy * PLAYER_SPEED, Y_MIN, Y_MAX);
++    // D. auto fire
++    if (this.tick % d.fireInterval === 0) {
++      var pat = SPREAD_BULLETS[p.spread];
++      for (i = 0; i < pat.length; i++) {
++        this.bullets.push({
++          id: this.nextId, x: p.x, y: p.y - FIRE_Y_OFFSET,
++          vx: pat[i][0], vy: pat[i][1]
++        });
++        this.nextId += 1;
++      }
++    }
++    // E. spawn due wave events
++    while (this.queue.length && this.queue[0].atTick <= this.tick) {
++      this._spawnEnemy(this.queue.shift());
++    }
++    // F. move player bullets, drop off-screen
++    for (i = 0; i < this.bullets.length; i++) {
++      b = this.bullets[i]; b.x += b.vx; b.y += b.vy;
++    }
++    this.bullets = this.bullets.filter(function (bb) {
++      return !(bb.y < BULLET_OFFSCREEN_Y || bb.x < -BULLET_OFFSCREEN_X || bb.x > WIDTH + BULLET_OFFSCREEN_X);
++    });
++    // G. move enemies
++    for (i = 0; i < this.enemies.length; i++) {
++      e = this.enemies[i];
++      e.age += 1;
++      k = e.kind;
++      if (k === 'dart') e.y += 1.6 * spd;
++      else if (k === 'weaver') { e.y += 1.4 * spd; e.x = e.baseX + 70 * waveFn(e.age * 0.01); }
++      else if (k === 'splitter') e.y += 1.2 * spd;
++      else if (k === 'shard') { e.x += e.vx * spd; e.y += e.vy * spd; }
++      else if (k === 'boss') {
++        if (e.y < BOSS_HOVER_Y) { e.y = Math.min(BOSS_HOVER_Y, e.y + 1.0 * spd); e.x = e.baseX; }
++        else { e.y = BOSS_HOVER_Y; e.x = 480 + BOSS_AMP * waveFn(e.age * BOSS_FREQ); }
++      }
++    }
++    var self = this;
++    this.enemies = this.enemies.filter(function (ee) {
++      if (ee.y - ee.r > HEIGHT || ee.x + ee.r < 0 || ee.x - ee.r > WIDTH) {
++        self.combo = 0; self.comboTimer = 0; return false;
++      }
++      return true;
++    });
++    // H. boss firing
++    for (i = 0; i < this.enemies.length; i++) {
++      e = this.enemies[i];
++      if (e.kind === 'boss' && e.y >= BOSS_HOVER_Y && e.age % BOSS_FIRE_PERIOD === 0) {
++        for (var vi = 0; vi < BOSS_BULLET_VX.length; vi++) {
++          this.ebullets.push({
++            id: this.nextId, x: e.x, y: e.y + BOSS_BULLET_OFFSET_Y,
++            vx: BOSS_BULLET_VX[vi] * d.bulletSpeed, vy: BOSS_BULLET_VY * d.bulletSpeed
++          });
++          this.nextId += 1;
++        }
++      }
++    }
++    // I. move enemy bullets
++    for (i = 0; i < this.ebullets.length; i++) { b = this.ebullets[i]; b.x += b.vx; b.y += b.vy; }
++    this.ebullets = this.ebullets.filter(function (bb) {
++      return !(bb.y > EBULLET_Y_MAX || bb.x < -20 || bb.x > WIDTH + 20);
++    });
++    // J. player bullets vs enemies
++    var surviving = [];
++    for (i = 0; i < this.bullets.length; i++) {
++      b = this.bullets[i];
++      var hit = false;
++      for (var j = 0; j < this.enemies.length; j++) {
++        e = this.enemies[j];
++        if (e.hp > 0 && overlap(b.x, b.y, BULLET_R, e.x, e.y, e.r)) { e.hp -= 1; hit = true; break; }
++      }
++      if (!hit) surviving.push(b);
++    }
++    this.bullets = surviving;
++    // J2. deaths
++    var alive = [];
++    for (i = 0; i < this.enemies.length; i++) {
++      e = this.enemies[i];
++      if (e.hp > 0) { alive.push(e); continue; }
++      this.kills += 1;
++      this.combo += 1;
++      this.comboTimer = COMBO_WINDOW;
++      var mult = 1 + Math.min(COMBO_MAX_MULT - 1, Math.floor((this.combo - 1) / COMBO_STEP));
++      this.score += ENEMY_STATS[e.kind].score * mult;
++      if (this.kills % POWERUP_DROP_EVERY === 0) {
++        var pk = null;
++        if (p.spread < 3) pk = 'spread';
++        else if (p.shield === 0) pk = 'shield';
++        if (pk !== null) {
++          this.powerups.push({ id: this.nextId, kind: pk, x: e.x, y: e.y, vy: POWERUP_VY });
++          this.nextId += 1;
++        }
++      }
++      if (e.kind === 'splitter') {
++        this._spawnShard(e.x - 12, e.y, -1.4);
++        this._spawnShard(e.x + 12, e.y, 1.4);
++      }
++    }
++    this.enemies = alive;
++    // K. enemies vs player (ram): enemy removed, player may be hit
++    var kept = [];
++    for (i = 0; i < this.enemies.length; i++) {
++      e = this.enemies[i];
++      if (overlap(e.x, e.y, e.r, p.x, p.y, PLAYER_R)) this.hitPlayer();
++      else kept.push(e);
++    }
++    this.enemies = kept;
++    // L. enemy bullets vs player
++    kept = [];
++    for (i = 0; i < this.ebullets.length; i++) {
++      b = this.ebullets[i];
++      if (overlap(b.x, b.y, EBULLET_R, p.x, p.y, PLAYER_R)) this.hitPlayer();
++      else kept.push(b);
++    }
++    this.ebullets = kept;
++    // M. powerups
++    for (i = 0; i < this.powerups.length; i++) this.powerups[i].y += POWERUP_VY;
++    kept = [];
++    for (i = 0; i < this.powerups.length; i++) {
++      var pu = this.powerups[i];
++      if (pu.y > HEIGHT + 20) continue;
++      if (overlap(pu.x, pu.y, POWERUP_R, p.x, p.y, PLAYER_R)) {
++        if (pu.kind === 'spread') p.spread = Math.min(3, p.spread + 1);
++        else if (pu.kind === 'shield') p.shield = 1;
++        continue;
++      }
++      kept.push(pu);
++    }
++    this.powerups = kept;
++    // N. combo timer
++    if (this.comboTimer > 0) {
++      this.comboTimer -= 1;
++      if (this.comboTimer === 0) this.combo = 0;
++    }
++    // O. wave progression
++    if (this.phase === 'playing') {
++      if (this.waveClearAt === null && this.queue.length === 0 && this.enemies.length === 0) {
++        if (this.wave === TOTAL_WAVES) this.phase = 'victory';
++        else this.waveClearAt = this.tick + WAVE_CLEAR_DELAY;
++      } else if (this.waveClearAt !== null && this.tick >= this.waveClearAt) {
++        this._startWave(this.wave + 1);
++      }
++    }
++  };
++
++  Engine.prototype.snapshot = function () {
++    var p = this.player;
++    return {
++      tick: this.tick, phase: this.phase, wave: this.wave, seed: this.seed >>> 0,
++      difficulty: this.difficulty, rngState: this.rngState >>> 0, nextId: this.nextId,
++      score: this.score, combo: this.combo, comboTimer: this.comboTimer, kills: this.kills,
++      waveClearAt: this.waveClearAt, queueRemaining: this.queue.length,
++      player: { x: r3(p.x), y: r3(p.y), hp: p.hp, maxHp: p.maxHp, invuln: p.invuln, shield: p.shield, spread: p.spread },
++      bullets: this.bullets.map(function (b) { return { id: b.id, x: r3(b.x), y: r3(b.y) }; }),
++      enemies: this.enemies.map(function (e) { return { id: e.id, kind: e.kind, x: r3(e.x), y: r3(e.y), hp: e.hp }; }),
++      ebullets: this.ebullets.map(function (b) { return { id: b.id, x: r3(b.x), y: r3(b.y) }; }),
++      powerups: this.powerups.map(function (u) { return { id: u.id, kind: u.kind, x: r3(u.x), y: r3(u.y) }; })
++    };
++  };
++
++  return {
++    Engine: Engine,
++    create: function (seed, difficulty) { return new Engine(seed, difficulty); },
++    WIDTH: WIDTH, HEIGHT: HEIGHT, DT: DT,
++    DIFFS: DIFFS, ENEMY_STATS: ENEMY_STATS, SPREAD_BULLETS: SPREAD_BULLETS,
++    TOTAL_WAVES: TOTAL_WAVES, PLAYER_R: PLAYER_R, POWERUP_R: POWERUP_R,
++    r3: r3
++  };
++});
+diff --git a/js/input.js b/js/input.js
+new file mode 100644
+index 0000000..aba1ca2
+--- /dev/null
++++ b/js/input.js
+@@ -0,0 +1,62 @@
++/* 星港防线 — keyboard / pointer / button input wiring. */
++(function (root) {
++  'use strict';
++
++  var MOVE_CODES = {
++    ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1,
++    KeyA: 1, KeyD: 1, KeyW: 1, KeyS: 1
++  };
++  var ACTION_CODES = { KeyP: 1, KeyR: 1, Enter: 1, Space: 1 };
++
++  function attach(opts) {
++    var win = opts.window, canvas = opts.canvas, engine = opts.engine;
++    var onChange = opts.onChange || function () {};
++    var onGesture = opts.onGesture || function () {};
++
++    win.addEventListener('keydown', function (e) {
++      var code = e.code;
++      if (MOVE_CODES[code] || ACTION_CODES[code]) {
++        if (code === 'Space' || code.indexOf('Arrow') === 0) {
++          if (e.preventDefault) e.preventDefault();
++        }
++        onGesture();
++        if (MOVE_CODES[code]) engine.key(code, true);
++        else if (!e.repeat) engine.key(code, true);
++        onChange();
++      }
++    });
++
++    win.addEventListener('keyup', function (e) {
++      var code = e.code;
++      if (MOVE_CODES[code]) {
++        engine.key(code, false);
++        onChange();
++      }
++    });
++
++    function logicalFromEvent(ev) {
++      var rect = canvas.getBoundingClientRect();
++      if (!rect.width || !rect.height) return null;
++      var x = (ev.clientX - rect.left) * (960 / rect.width);
++      var y = (ev.clientY - rect.top) * (540 / rect.height);
++      return { x: x, y: y };
++    }
++
++    function onPointer(ev) {
++      if (ev.pointerType === 'mouse' && ev.buttons === 0 && ev.type !== 'pointerdown') return;
++      var pos = logicalFromEvent(ev);
++      if (!pos) return;
++      onGesture();
++      engine.pointer(pos.x, pos.y);
++      onChange();
++    }
++    canvas.addEventListener('pointerdown', onPointer);
++    canvas.addEventListener('pointermove', onPointer);
++    canvas.addEventListener('pointerup', function () { /* position stays */ });
++    canvas.addEventListener('touchmove', function (e) { if (e.preventDefault) e.preventDefault(); }, { passive: false });
++
++    return { logicalFromEvent: logicalFromEvent };
++  }
++
++  root.SFXInput = { attach: attach, MOVE_CODES: MOVE_CODES, ACTION_CODES: ACTION_CODES };
++})(typeof globalThis !== 'undefined' ? globalThis : this);
+diff --git a/js/main.js b/js/main.js
+new file mode 100644
+index 0000000..b1ad875
+--- /dev/null
++++ b/js/main.js
+@@ -0,0 +1,166 @@
++/* 星港防线 — bootstrap: engine + renderer + HUD + input + test interface (window.__game). */
++(function (root) {
++  'use strict';
++
++  var WIDTH = 960, HEIGHT = 540;
++  var DEFAULT_SEED = 20260227;
++  var HIGH_KEY = 'sf_highscore';
++
++  var doc = root.document;
++  var canvas = doc.getElementById('game-canvas');
++  var el = {
++    score: doc.getElementById('hud-score'),
++    hp: doc.getElementById('hud-hp'),
++    wave: doc.getElementById('hud-wave'),
++    combo: doc.getElementById('hud-combo'),
++    high: doc.getElementById('hud-high'),
++    overlay: doc.getElementById('overlay'),
++    title: doc.getElementById('overlay-title'),
++    text: doc.getElementById('overlay-text'),
++    actions: doc.getElementById('overlay-actions'),
++    select: doc.getElementById('difficulty-select'),
++    btnStart: doc.getElementById('btn-start'),
++    btnPause: doc.getElementById('btn-pause'),
++    btnRestart: doc.getElementById('btn-restart')
++  };
++
++  function readHigh() {
++    try {
++      var v = parseInt(root.localStorage.getItem(HIGH_KEY) || '0', 10);
++      return isNaN(v) || v < 0 ? 0 : v;
++    } catch (err) { return 0; }
++  }
++  function writeHigh(v) {
++    try { root.localStorage.setItem(HIGH_KEY, String(v)); } catch (err) { /* ignore */ }
++  }
++
++  var high = readHigh();
++  var engine = root.SFEngine.create(DEFAULT_SEED, el.select ? el.select.value : 'standard');
++  var renderer = root.SFXRender.createRenderer(canvas);
++  var audio = root.SFXAudio.createAudio();
++  var prev = { kills: 0, hp: 0, spread: 1, shield: 0, wave: 0 };
++
++  function show(node, on) {
++    if (!node) return;
++    if (on) node.classList.remove('hidden');
++    else node.classList.add('hidden');
++  }
++
++  function syncUI() {
++    var p = engine.player;
++    var ph = engine.phase;
++
++    if (engine.score > high) { high = engine.score; writeHigh(high); }
++
++    if (el.score) el.score.textContent = String(engine.score);
++    if (el.hp) el.hp.textContent = String(p.hp);
++    if (el.wave) el.wave.textContent = (engine.wave > 0 ? engine.wave : 0) + '/5';
++    if (el.combo) el.combo.textContent = String(engine.combo);
++    if (el.high) el.high.textContent = String(high);
++    if (el.btnPause) el.btnPause.textContent = ph === 'paused' ? '继续' : '暂停';
++
++    if (ph === 'playing') {
++      show(el.overlay, false);
++    } else {
++      show(el.overlay, true);
++      var showActions = ph !== 'paused';
++      show(el.actions, showActions);
++      if (el.select) show(el.select, true);
++      if (ph === 'ready') {
++        if (el.title) el.title.textContent = '星港防线';
++        if (el.text) el.text.textContent = '守住星港：击退 5 波敌袭并击败舰队旗舰。';
++        if (el.btnStart) el.btnStart.textContent = '开始游戏';
++      } else if (ph === 'paused') {
++        if (el.title) el.title.textContent = '已暂停';
++        if (el.text) el.text.textContent = '按 P 或点击「继续」恢复游戏。';
++      } else if (ph === 'gameover') {
++        if (el.title) el.title.textContent = '游戏结束';
++        if (el.text) el.text.textContent = '最终得分 ' + engine.score + ' · 最高分 ' + high + '。按 R 或点击「再来一局」重新开始。';
++        if (el.btnStart) el.btnStart.textContent = '再来一局';
++      } else if (ph === 'victory') {
++        if (el.title) el.title.textContent = '胜利';
++        if (el.text) el.text.textContent = '星港防线守住了！最终得分 ' + engine.score + ' · 最高分 ' + high + '。按 R 或点击「再来一局」重新开始。';
++        if (el.btnStart) el.btnStart.textContent = '再来一局';
++      }
++    }
++
++    // audio cues (no-ops until a user gesture unlocks audio; fully guarded)
++    if (engine.kills > prev.kills) audio.boom();
++    if (p.hp < prev.hp) audio.hit();
++    if (p.spread > prev.spread || p.shield > prev.shield) audio.powerup();
++    if (engine.wave > prev.wave) audio.wave();
++    prev.kills = engine.kills; prev.hp = p.hp; prev.spread = p.spread;
++    prev.shield = p.shield; prev.wave = engine.wave;
++
++    renderer.draw(engine);
++  }
++
++  // ---------------------------------------------------------------- __game API
++  root.__game = {
++    reset: function (seed, difficulty) {
++      engine.reset(seed === undefined ? DEFAULT_SEED : seed, difficulty);
++      prev = { kills: 0, hp: engine.player.hp, spread: engine.player.spread, shield: 0, wave: 0 };
++      syncUI();
++      return engine.snapshot();
++    },
++    start: function () { var ok = engine.start(); syncUI(); return ok; },
++    step: function (n) { engine.step(n); syncUI(); return engine.snapshot(); },
++    pause: function () { if (engine.phase === 'playing') { engine.key('KeyP', true); syncUI(); } return engine.phase; },
++    resume: function () { if (engine.phase === 'paused') { engine.key('KeyP', true); syncUI(); } return engine.phase; },
++    key: function (code, down) { engine.key(code, !!down); syncUI(); return engine.phase; },
++    pointer: function (x, y) { engine.pointer(x, y); syncUI(); return engine.snapshot(); },
++    snapshot: function () { return engine.snapshot(); }
++  };
++
++  // ---------------------------------------------------------------- input wiring
++  function onChange() { syncUI(); }
++  function onGesture() { audio.unlock(); }
++  root.SFXInput.attach({ window: root, canvas: canvas, engine: engine, onChange: onChange, onGesture: onGesture });
++
++  function pickDifficulty() {
++    if (!el.select) return;
++    var want = el.select.value;
++    if (want !== engine.difficulty) engine.reset(engine.seed, want);
++  }
++  if (el.select) el.select.addEventListener('change', function () { pickDifficulty(); syncUI(); });
++  if (el.btnStart) el.btnStart.addEventListener('click', function () {
++    onGesture();
++    pickDifficulty();
++    engine.key('Enter', true);
++    syncUI();
++  });
++  if (el.btnPause) el.btnPause.addEventListener('click', function () {
++    onGesture();
++    engine.key('KeyP', true);
++    syncUI();
++  });
++  if (el.btnRestart) el.btnRestart.addEventListener('click', function () {
++    onGesture();
++    pickDifficulty();
++    engine.key('KeyR', true);
++    syncUI();
++  });
++
++  // ---------------------------------------------------------------- realtime loop
++  var last = null;
++  var acc = 0;
++  function frame(now) {
++    if (last === null) last = now;
++    var dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
++    last = now;
++    if (engine.phase === 'playing') {
++      acc += dt;
++      var steps = 0;
++      while (acc >= 1 / 60 && steps < 8) { engine.step(1); acc -= 1 / 60; steps += 1; }
++      if (acc > 0.25) acc = 0;
++      if (steps > 0) syncUI();
++    } else {
++      acc = 0;
++    }
++    root.requestAnimationFrame(frame);
++  }
++
++  prev.hp = engine.player.hp;
++  syncUI();
++  root.requestAnimationFrame(frame);
++})(typeof globalThis !== 'undefined' ? globalThis : this);
+diff --git a/js/render.js b/js/render.js
+new file mode 100644
+index 0000000..bb8d560
+--- /dev/null
++++ b/js/render.js
+@@ -0,0 +1,173 @@
++/* 星港防线 — Canvas 2D renderer (visual only; no game state mutation). */
++(function (root) {
++  'use strict';
++
++  var WIDTH = 960, HEIGHT = 540;
++
++  function drawShip(ctx, p, tick) {
++    var blink = p.invuln > 0 && (Math.floor(tick / 5) % 2 === 0);
++    ctx.save();
++    ctx.globalAlpha = blink ? 0.35 : 1;
++    // engine glow
++    ctx.fillStyle = '#38d6ff';
++    ctx.beginPath();
++    ctx.moveTo(p.x - 9, p.y + 16);
++    ctx.lineTo(p.x, p.y + 24 + (tick % 6 < 3 ? 4 : 0));
++    ctx.lineTo(p.x + 9, p.y + 16);
++    ctx.closePath();
++    ctx.fill();
++    // hull
++    ctx.fillStyle = '#e8f4ff';
++    ctx.beginPath();
++    ctx.moveTo(p.x, p.y - 18);
++    ctx.lineTo(p.x + 14, p.y + 14);
++    ctx.lineTo(p.x, p.y + 8);
++    ctx.lineTo(p.x - 14, p.y + 14);
++    ctx.closePath();
++    ctx.fill();
++    // stripe
++    ctx.fillStyle = '#38d6ff';
++    ctx.fillRect(p.x - 2, p.y - 10, 4, 16);
++    ctx.restore();
++    if (p.shield > 0) {
++      ctx.save();
++      ctx.strokeStyle = '#4db8ff';
++      ctx.lineWidth = 3;
++      ctx.beginPath();
++      ctx.arc(p.x, p.y, 24, 0, Math.PI * 2);
++      ctx.stroke();
++      ctx.restore();
++    }
++  }
++
++  function drawEnemy(ctx, e, tick) {
++    ctx.save();
++    if (e.kind === 'dart') {
++      ctx.fillStyle = '#ff5d73';
++      ctx.beginPath();
++      ctx.moveTo(e.x, e.y + e.r);
++      ctx.lineTo(e.x + e.r, e.y - e.r);
++      ctx.lineTo(e.x, e.y - e.r * 0.45);
++      ctx.lineTo(e.x - e.r, e.y - e.r);
++      ctx.closePath();
++      ctx.fill();
++    } else if (e.kind === 'weaver') {
++      ctx.fillStyle = '#b388ff';
++      ctx.beginPath();
++      ctx.moveTo(e.x, e.y - e.r);
++      ctx.lineTo(e.x + e.r, e.y);
++      ctx.lineTo(e.x, e.y + e.r);
++      ctx.lineTo(e.x - e.r, e.y);
++      ctx.closePath();
++      ctx.fill();
++    } else if (e.kind === 'splitter') {
++      ctx.fillStyle = '#ffb347';
++      ctx.beginPath();
++      for (var i = 0; i < 6; i++) {
++        var a = Math.PI / 3 * i + Math.PI / 6;
++        var px = e.x + Math.cos(a) * e.r, py = e.y + Math.sin(a) * e.r;
++        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
++      }
++      ctx.closePath();
++      ctx.fill();
++    } else if (e.kind === 'shard') {
++      ctx.fillStyle = '#ff8a65';
++      ctx.fillRect(e.x - e.r, e.y - e.r, e.r * 2, e.r * 2);
++    } else if (e.kind === 'boss') {
++      ctx.fillStyle = '#ff4d6d';
++      ctx.beginPath();
++      ctx.roundRect(e.x - 70, e.y - 50, 140, 100, 18);
++      ctx.fill();
++      ctx.fillStyle = '#ffd6de';
++      ctx.beginPath();
++      ctx.arc(e.x, e.y, 18 + (tick % 20 < 10 ? 2 : 0), 0, Math.PI * 2);
++      ctx.fill();
++      // boss hp bar
++      ctx.fillStyle = '#2a0f18';
++      ctx.fillRect(e.x - 70, e.y - 62, 140, 8);
++      ctx.fillStyle = '#ff4d6d';
++      ctx.fillRect(e.x - 70, e.y - 62, 140 * Math.max(0, e.hp) / e.maxHp, 8);
++    }
++    ctx.restore();
++  }
++
++  function createRenderer(canvas) {
++    var ctx = canvas.getContext('2d');
++    var grad = null;
++
++    function draw(engine) {
++      var tick = engine.tick;
++      // background
++      if (!grad) {
++        grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
++        grad.addColorStop(0, '#060b1f');
++        grad.addColorStop(1, '#03050c');
++      }
++      ctx.fillStyle = grad;
++      ctx.fillRect(0, 0, WIDTH, HEIGHT);
++
++      // parallax starfield (deterministic, no state)
++      ctx.fillStyle = 'rgba(190, 214, 255, 0.75)';
++      for (var i = 0; i < 90; i++) {
++        var sx = (i * 97 + (i * i % 53) * 7) % WIDTH;
++        var sp = 0.6 + (i % 3) * 0.5;
++        var sy = (i * 53 + tick * sp) % HEIGHT;
++        var sz = 1 + (i % 3);
++        ctx.fillRect(sx, sy, sz, sz);
++      }
++
++      var j;
++      // powerups
++      for (j = 0; j < engine.powerups.length; j++) {
++        var pu = engine.powerups[j];
++        ctx.save();
++        ctx.beginPath();
++        ctx.arc(pu.x, pu.y, 12, 0, Math.PI * 2);
++        ctx.fillStyle = pu.kind === 'spread' ? '#3ddc97' : '#4db8ff';
++        ctx.fill();
++        ctx.fillStyle = '#04121f';
++        ctx.font = 'bold 15px sans-serif';
++        ctx.textAlign = 'center';
++        ctx.textBaseline = 'middle';
++        ctx.fillText(pu.kind === 'spread' ? 'S' : 'D', pu.x, pu.y + 1);
++        ctx.restore();
++      }
++
++      // enemies
++      for (j = 0; j < engine.enemies.length; j++) drawEnemy(ctx, engine.enemies[j], tick);
++
++      // player bullets
++      ctx.fillStyle = '#ffe066';
++      for (j = 0; j < engine.bullets.length; j++) {
++        var b = engine.bullets[j];
++        ctx.fillRect(b.x - 3, b.y - 9, 6, 16);
++      }
++
++      // enemy bullets
++      for (j = 0; j < engine.ebullets.length; j++) {
++        var eb = engine.ebullets[j];
++        ctx.fillStyle = '#ff4d8d';
++        ctx.beginPath();
++        ctx.arc(eb.x, eb.y, 7, 0, Math.PI * 2);
++        ctx.fill();
++        ctx.fillStyle = '#ffd1e0';
++        ctx.beginPath();
++        ctx.arc(eb.x, eb.y, 3, 0, Math.PI * 2);
++        ctx.fill();
++      }
++
++      // player
++      drawShip(ctx, engine.player, tick);
++
++      // pause dim
++      if (engine.phase === 'paused') {
++        ctx.fillStyle = 'rgba(2, 4, 12, 0.45)';
++        ctx.fillRect(0, 0, WIDTH, HEIGHT);
++      }
++    }
++
++    return { draw: draw, ctx: ctx };
++  }
++
++  root.SFXRender = { createRenderer: createRenderer, WIDTH: WIDTH, HEIGHT: HEIGHT };
++})(typeof globalThis !== 'undefined' ? globalThis : this);
+diff --git a/tests/engine.test.js b/tests/engine.test.js
+new file mode 100644
+index 0000000..be7911e
+--- /dev/null
++++ b/tests/engine.test.js
+@@ -0,0 +1,209 @@
++/* Node self-tests for the deterministic engine (node --test tests/engine.test.js). */
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const SF = require('../js/engine.js');
++
++const SEED = 20260227;
++
++function fresh(difficulty) {
++  const e = SF.create(SEED, difficulty || 'standard');
++  e.start();
++  return e;
++}
++
++test('reset puts the engine in ready phase with the default player state', () => {
++  const e = SF.create(SEED, 'standard');
++  const s = e.snapshot();
++  assert.equal(s.phase, 'ready');
++  assert.equal(s.tick, 0);
++  assert.equal(s.wave, 0);
++  assert.equal(s.score, 0);
++  assert.equal(s.player.x, 480);
++  assert.equal(s.player.y, 480);
++  assert.equal(s.player.hp, 3);
++  assert.equal(s.player.spread, 1);
++  assert.equal(s.player.shield, 0);
++});
++
++test('difficulty affects hp, enemy speed and fire interval', () => {
++  const c = SF.create(SEED, 'casual');
++  const x = SF.create(SEED, 'expert');
++  assert.equal(c.snapshot().player.hp, 5);
++  assert.equal(x.snapshot().player.hp, 2);
++  assert.ok(SF.DIFFS.casual.enemySpeed < SF.DIFFS.standard.enemySpeed);
++  assert.ok(SF.DIFFS.expert.enemySpeed > SF.DIFFS.standard.enemySpeed);
++  assert.ok(SF.DIFFS.expert.fireInterval > SF.DIFFS.standard.fireInterval);
++});
++
++test('step() does nothing in ready phase', () => {
++  const e = SF.create(SEED, 'standard');
++  e.step(100);
++  assert.equal(e.snapshot().tick, 0);
++  assert.equal(e.snapshot().phase, 'ready');
++});
++
++test('start begins wave 1 and auto-fire produces the first bullet at tick 12', () => {
++  const e = fresh('standard');
++  e.step(11);
++  assert.equal(e.snapshot().bullets.length, 0);
++  e.step(1);
++  const s = e.snapshot();
++  assert.equal(s.tick, 12);
++  assert.equal(s.bullets.length, 1);
++  assert.equal(s.wave, 1);
++});
++
++test('keyboard movement moves 5 px per tick and clamps to the field', () => {
++  const e = fresh('standard');
++  e.key('ArrowLeft', true);
++  e.step(100);
++  e.key('ArrowLeft', false);
++  assert.equal(e.snapshot().player.x, 14); // 100 ticks * 5 px -> clamped at 14
++  e.key('ArrowUp', true);
++  e.step(200);
++  e.key('ArrowUp', false);
++  assert.equal(e.snapshot().player.y, 14);
++  e.key('ArrowRight', true);
++  e.key('ArrowDown', true);
++  e.step(400);
++  assert.equal(e.snapshot().player.x, 946);
++  assert.equal(e.snapshot().player.y, 526);
++});
++
++test('pointer() moves the player to the logical position and clamps', () => {
++  const e = fresh('standard');
++  e.pointer(300.5, 420.25);
++  let s = e.snapshot();
++  assert.equal(s.player.x, 300.5);
++  assert.equal(s.player.y, 420.25);
++  e.pointer(2000, -50);
++  s = e.snapshot();
++  assert.equal(s.player.x, 946);
++  assert.equal(s.player.y, 14);
++});
++
++test('KeyP pauses and resumes; step() is a no-op while paused', () => {
++  const e = fresh('standard');
++  e.step(30);
++  e.key('KeyP', true);
++  assert.equal(e.phase, 'paused');
++  e.step(100);
++  assert.equal(e.snapshot().tick, 30);
++  e.key('KeyP', true);
++  e.step(1);
++  assert.equal(e.snapshot().tick, 31);
++});
++
++test('KeyR restarts the run from tick 0', () => {
++  const e = fresh('standard');
++  e.step(200);
++  e.key('KeyR', true);
++  const s = e.snapshot();
++  assert.equal(s.phase, 'playing');
++  assert.equal(s.tick, 0);
++  assert.equal(s.wave, 1);
++  assert.equal(s.score, 0);
++});
++
++test('same seed and inputs are fully deterministic; different seeds diverge', () => {
++  const run = (seed) => {
++    const e = SF.create(seed, 'standard');
++    e.start();
++    e.step(700);
++    return JSON.stringify(e.snapshot());
++  };
++  assert.equal(run(SEED), run(SEED));
++  assert.notEqual(run(SEED), run(777));
++  assert.equal(e_snapshot_tick(SEED, 700).rngState, e_snapshot_tick(SEED, 700).rngState);
++});
++
++function e_snapshot_tick(seed, n) {
++  const e = SF.create(seed, 'standard');
++  e.start();
++  e.step(n);
++  return e.snapshot();
++}
++
++test('idle standard run reaches gameover at tick 3315', () => {
++  const e = fresh('standard');
++  e.step(4000);
++  const s = e.snapshot();
++  assert.equal(s.phase, 'gameover');
++  assert.equal(s.tick, 3315);
++  assert.equal(s.player.hp, 0);
++  e.step(50);
++  assert.equal(e.snapshot().tick, 3315);
++});
++
++test('replay-01 fixture reproduces score 100 at tick 260', () => {
++  const rep = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'replay-01.json'), 'utf8'));
++  const e = SF.create(rep.seed, rep.difficulty);
++  e.start();
++  const byTick = {};
++  for (const ev of rep.events) (byTick[ev.tick] = byTick[ev.tick] || []).push(ev);
++  for (let t = 0; t < rep.final_tick; t++) {
++    for (const ev of byTick[t] || []) {
++      if (ev.type === 'key') e.key(ev.code, !!ev.down);
++      else if (ev.type === 'pointer') e.pointer(ev.x, ev.y);
++    }
++    e.step(1);
++  }
++  const s = e.snapshot();
++  assert.equal(s.tick, 260);
++  assert.equal(s.score, 100);
++  assert.equal(s.kills, 1);
++});
++
++test('victory replay fixture clears all 5 waves (scripted keyboard only)', () => {
++  const rep = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'replay-victory.json'), 'utf8'));
++  const e = SF.create(rep.seed, rep.difficulty);
++  e.start();
++  const byTick = {};
++  for (const ev of rep.events) (byTick[ev.tick] = byTick[ev.tick] || []).push(ev);
++  for (let t = 0; t < rep.final_tick; t++) {
++    for (const ev of byTick[t] || []) {
++      if (ev.type === 'key') e.key(ev.code, !!ev.down);
++      else if (ev.type === 'pointer') e.pointer(ev.x, ev.y);
++    }
++    e.step(1);
++  }
++  const s = e.snapshot();
++  assert.equal(s.phase, 'victory');
++  assert.equal(s.wave, 5);
++  assert.equal(s.tick, 3077);
++  assert.equal(s.score, 14200);
++  assert.equal(s.kills, 51);
++  assert.equal(s.player.spread, 3);
++});
++
++test('spread powerup upgrades the bullet pattern (3 bullets at level 2)', () => {
++  const e = fresh('casual');
++  e.player.spread = 2;
++  e.player.x = 480;
++  e.step(10); // fireInterval 10 -> fires at tick 10
++  const s = e.snapshot();
++  assert.equal(s.bullets.length, 3);
++});
++
++test('splitter death spawns two shards', () => {
++  const e = fresh('standard');
++  // craft the deterministic state: one splitter at the player's bullet path
++  e.bullets.push({ id: e.nextId++, x: 480, y: 300, vx: 0, vy: 0 });
++  e.enemies.push({ id: e.nextId++, kind: 'splitter', x: 480, y: 300, hp: 1, maxHp: 4, r: 20, age: 0, baseX: 480, vx: 0, vy: 0 });
++  e.step(1);
++  const s = e.snapshot();
++  const shards = s.enemies.filter((x) => x.kind === 'shard');
++  assert.equal(shards.length, 2);
++  assert.equal(s.kills, 1);
++  assert.equal(s.score, 200);
++  assert.equal(s.combo, 1);
++});
++
++test('snapshot is JSON-serialisable and stable across repeated calls', () => {
++  const e = fresh('standard');
++  e.step(150);
++  assert.equal(JSON.stringify(e.snapshot()), JSON.stringify(e.snapshot()));
++});
+diff --git a/tests/fixtures/replay-01.json b/tests/fixtures/replay-01.json
+new file mode 100644
+index 0000000..89882c3
+--- /dev/null
++++ b/tests/fixtures/replay-01.json
+@@ -0,0 +1,75 @@
++{
++ "format": "sf-replay-v1",
++ "seed": 20260227,
++ "difficulty": "standard",
++ "final_tick": 300,
++ "events": [
++  {
++   "tick": 0,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 40,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 40,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 70,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 80,
++   "type": "pointer",
++   "x": 300.5,
++   "y": 420.25
++  },
++  {
++   "tick": 100,
++   "type": "key",
++   "code": "KeyP",
++   "down": true
++  },
++  {
++   "tick": 140,
++   "type": "key",
++   "code": "KeyP",
++   "down": true
++  },
++  {
++   "tick": 150,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 180,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 200,
++   "type": "pointer",
++   "x": 520,
++   "y": 470
++  }
++ ],
++ "checkpoints": [
++  60,
++  120,
++  180,
++  240,
++  300
++ ]
++}
+diff --git a/tests/fixtures/replay-victory.json b/tests/fixtures/replay-victory.json
+new file mode 100644
+index 0000000..d0209f9
+--- /dev/null
++++ b/tests/fixtures/replay-victory.json
+@@ -0,0 +1,5462 @@
++{
++ "format": "sf-replay-v1",
++ "seed": 20260227,
++ "difficulty": "casual",
++ "final_tick": 3077,
++ "events": [
++  {
++   "tick": 30,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 30,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 34,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 81,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 125,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 129,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 172,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 274,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 308,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 357,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 382,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 443,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 456,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 457,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 567,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 639,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 673,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 708,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 709,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 710,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 711,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 713,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 714,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 715,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 716,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 717,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 718,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 719,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 720,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 722,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 723,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 724,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 725,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 726,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 727,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 729,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 730,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 731,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 732,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 733,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 734,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 735,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 736,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 738,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 739,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 740,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 741,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 742,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 743,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 744,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 745,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 747,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 747,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 749,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 750,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 751,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 752,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 753,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 754,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 755,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 756,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 758,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 759,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 862,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 863,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 864,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 865,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 866,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 867,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 868,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 869,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 870,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 871,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 873,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 874,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 875,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 876,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 877,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 878,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 879,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 880,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 882,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 883,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 884,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 885,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 886,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 887,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 889,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 890,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 891,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 891,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 899,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 899,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1030,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1030,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1032,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1033,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1034,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1035,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1036,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1037,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1039,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1040,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1041,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1042,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1043,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1044,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1045,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1046,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1048,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1049,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1050,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1051,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1052,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1053,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1054,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1145,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1213,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1265,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1267,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1268,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1269,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1272,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1273,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1276,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1277,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1280,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1281,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1284,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1285,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1289,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1290,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1293,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1294,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1297,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1298,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1301,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1302,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1305,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1306,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1310,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1311,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1314,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1315,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1318,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1319,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1322,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1323,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1326,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1327,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1331,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1332,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1335,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1336,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1339,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1340,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1343,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1344,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1347,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1348,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1352,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1353,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1356,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1357,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1360,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1361,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1364,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1365,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1368,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1369,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1373,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1374,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1377,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1378,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1381,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1382,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1385,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1386,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1389,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1390,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1394,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1395,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1398,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1399,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1402,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1403,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1406,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1407,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1410,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1411,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1415,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1416,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1419,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1420,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1421,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1538,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1567,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1658,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1658,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1698,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1698,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1764,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1764,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 1765,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1767,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 1768,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 1769,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 1771,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 1772,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1772,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 1772,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 1773,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1777,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 1779,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1779,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1781,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1781,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 1782,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1782,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 1783,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1874,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1874,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 1875,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 1914,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1916,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1917,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1918,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1919,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1920,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1921,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1922,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1924,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1924,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1926,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1927,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1928,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1929,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1930,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1931,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1932,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1933,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1935,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1936,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1937,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1938,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1939,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1940,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1941,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1941,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1942,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1943,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1945,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1946,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1947,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1948,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1949,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1950,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1951,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1952,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 1954,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 1954,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1956,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1957,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1958,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1959,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1960,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1961,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1962,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1963,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1965,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1966,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1967,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1968,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1969,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1970,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1971,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1972,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1974,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1975,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1976,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1977,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1978,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1979,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1981,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1982,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1983,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1984,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 1985,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 1986,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2019,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2033,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2043,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2043,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2045,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2046,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2047,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2048,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2049,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2050,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2051,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2052,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2054,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2055,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2056,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2057,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2058,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2059,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2061,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2062,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2063,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2064,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2065,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2066,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2067,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2068,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2070,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2071,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2072,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2073,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2074,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2074,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2075,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2076,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2077,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2078,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2080,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2081,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2082,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2083,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2084,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2085,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2086,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2087,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2089,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2090,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2091,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2092,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2093,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2094,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2096,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2097,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2098,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2099,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2100,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2101,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2102,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2103,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2105,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2106,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2107,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2108,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2109,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2110,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2111,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2112,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2114,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2115,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2116,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2117,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2118,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2119,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2121,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2122,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2123,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2125,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2215,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2246,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2248,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2249,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2250,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2253,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2254,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2257,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2258,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2261,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2262,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2265,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2266,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2270,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2271,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2274,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2275,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2278,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2279,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2282,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2283,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2286,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2287,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2291,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2310,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2312,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2313,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2313,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2359,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2365,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2367,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2368,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2369,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2372,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2373,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2376,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2377,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2380,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2381,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2384,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2385,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2389,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2390,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2393,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2394,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2397,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2398,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2401,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2402,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2405,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2406,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2410,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2411,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2414,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2415,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2418,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2419,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2422,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2423,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2426,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2427,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2521,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2525,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2581,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2637,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2657,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2769,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2784,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2815,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2815,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2816,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2817,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2819,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2820,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2821,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2822,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2824,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2825,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2826,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2827,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2828,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2829,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2831,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2832,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2833,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2834,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2835,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2836,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2838,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2839,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2840,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2841,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2842,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2843,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2845,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2846,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2847,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2848,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2850,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2851,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2852,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2853,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2854,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2855,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2857,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2858,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2859,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2860,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2861,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2862,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2864,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2865,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2866,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2867,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2868,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2869,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2871,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2872,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2873,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2874,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2875,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2876,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2878,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2879,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2880,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2881,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2883,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2884,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2885,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2885,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2885,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2887,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2887,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2887,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2887,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2888,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2888,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2888,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2888,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2889,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2889,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2889,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2889,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2890,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2890,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2892,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2893,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2893,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2893,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2894,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2894,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2894,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2894,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2895,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2895,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2895,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2895,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2896,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2896,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2896,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2897,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2897,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2897,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2898,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2898,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2898,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2899,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2899,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2899,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2900,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2900,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2900,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2901,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2901,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2901,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2902,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2902,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2902,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2902,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2903,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2903,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2903,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2903,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2904,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2904,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2904,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2904,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2905,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2905,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2905,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2905,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2906,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2906,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2906,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2906,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2907,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2907,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2907,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2907,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2908,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2908,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2908,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2908,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2909,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2909,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2910,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2910,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2910,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2910,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2911,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2911,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2911,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2911,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2912,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2912,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2912,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2912,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2913,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2913,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2913,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2913,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2914,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2914,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2914,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2914,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2915,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2915,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2915,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2915,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2916,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2916,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2916,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2916,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2917,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2917,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2917,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2917,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2918,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2918,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2918,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2918,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2919,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2919,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2919,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2919,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2920,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2920,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2920,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2920,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2921,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2921,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2921,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2921,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2922,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2922,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2922,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2922,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2923,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2923,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2923,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2924,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2925,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2926,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2928,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2928,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2928,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2928,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2931,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2931,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2932,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2933,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2934,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2934,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2934,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2934,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2937,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2937,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2937,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2937,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2938,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2938,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2938,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2938,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2939,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2940,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2948,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2951,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2952,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2953,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2955,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2956,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2957,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2957,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2959,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2959,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2959,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2961,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2963,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2964,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2966,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2966,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2967,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2967,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2967,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2968,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2969,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2969,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2971,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2971,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2971,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2971,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2973,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2973,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2973,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2974,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2974,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2975,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2975,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2975,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2976,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2976,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2976,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2976,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2977,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2978,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2979,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2980,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2980,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2980,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2981,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2981,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 2981,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2981,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2982,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 2982,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2989,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2993,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2993,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2994,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2995,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2995,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2996,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2996,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2996,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 2997,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 2998,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 2998,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 2999,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 2999,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 2999,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3000,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3000,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3000,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3001,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3001,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3001,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3002,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3004,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3004,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3005,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3005,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3005,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3006,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3007,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3007,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3010,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3010,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3010,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3010,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3013,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3013,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3013,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3014,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3014,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3014,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3015,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3015,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3015,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3015,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3016,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3016,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3016,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3016,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3020,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3020,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3020,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3020,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3021,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3021,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3021,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3021,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3024,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3026,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3026,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3026,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3027,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3027,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3027,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3027,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3028,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3028,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3028,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3028,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3029,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3029,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3029,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3029,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3030,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3030,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3030,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3030,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3031,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3031,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3031,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3031,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3032,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3032,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3032,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3032,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3033,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3033,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3033,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3033,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3034,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3034,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3034,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3034,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3035,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3035,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3035,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3035,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3036,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3036,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3036,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3036,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3037,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3037,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3038,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3038,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3039,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3039,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3040,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3040,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3041,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3041,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3042,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3042,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3042,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3042,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3043,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3043,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3043,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3043,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3044,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3044,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3044,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3044,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3045,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3045,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3045,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3046,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3047,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3048,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3050,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3050,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3050,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3050,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3051,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3051,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3051,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3052,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3052,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3052,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3053,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3053,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3053,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3054,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3054,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3054,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3056,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3056,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3056,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3057,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3057,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3057,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3058,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3058,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3058,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3058,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3059,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3059,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3059,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3059,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3061,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3061,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3061,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3061,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3062,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3062,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3062,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3062,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3063,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3063,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3063,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3063,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3064,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3064,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3064,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3064,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3066,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3066,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3066,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3066,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3067,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3067,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3067,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3067,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3068,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3068,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3068,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3068,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3069,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3069,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3069,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3069,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3071,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3071,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3071,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3071,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3072,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3072,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3072,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  },
++  {
++   "tick": 3072,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": true
++  },
++  {
++   "tick": 3073,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3073,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3073,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": true
++  },
++  {
++   "tick": 3073,
++   "type": "key",
++   "code": "ArrowDown",
++   "down": false
++  },
++  {
++   "tick": 3074,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3074,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": true
++  },
++  {
++   "tick": 3076,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": true
++  },
++  {
++   "tick": 3076,
++   "type": "key",
++   "code": "ArrowRight",
++   "down": false
++  },
++  {
++   "tick": 3077,
++   "type": "key",
++   "code": "ArrowLeft",
++   "down": false
++  },
++  {
++   "tick": 3077,
++   "type": "key",
++   "code": "ArrowUp",
++   "down": false
++  }
++ ],
++ "checkpoints": [
++  600,
++  1800,
++  3600,
++  3077
++ ]
++}
