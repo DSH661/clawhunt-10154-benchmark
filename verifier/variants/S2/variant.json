@@ -1,0 +1,29 @@
+{
+ "id": "S2",
+ "name": "碰撞不扣血（偷懒：hitPlayer 空实现）",
+ "description": "玩家永远不会受伤/死亡：游戏结束检查全部失败。",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "Q21",
+  "F11"
+ ],
+ "must_pass": [
+  "V01",
+  "F01",
+  "F02",
+  "F04",
+  "S01",
+  "S02",
+  "Q01",
+  "Q03"
+ ],
+ "patches": [
+  {
+   "file": "js/engine.js",
+   "find": "  Engine.prototype.hitPlayer = function () {\n    if (this.phase !== 'playing') return;",
+   "replace": "  Engine.prototype.hitPlayer = function () {\n    return;\n    if (this.phase !== 'playing') return;"
+  }
+ ],
+ "files": {},
+ "delete": []
+}
