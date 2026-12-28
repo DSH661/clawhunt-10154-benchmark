@@ -1,0 +1,28 @@
+{
+ "id": "S6",
+ "name": "非确定性（偷懒：生成位置改用 Math.random）",
+ "description": "刷怪 x 用 Math.random，失去固定种子可复现性。",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "Q05",
+  "Q13"
+ ],
+ "must_pass": [
+  "V01",
+  "F01",
+  "F02",
+  "F04",
+  "S01",
+  "S02",
+  "Q01"
+ ],
+ "patches": [
+  {
+   "file": "js/engine.js",
+   "find": "        var bx = SPAWN_X_MIN + Math.floor(this.nextRand() * SPAWN_X_SPAN);",
+   "replace": "        var bx = SPAWN_X_MIN + Math.floor(Math.random() * SPAWN_X_SPAN);"
+  }
+ ],
+ "files": {},
+ "delete": []
+}
