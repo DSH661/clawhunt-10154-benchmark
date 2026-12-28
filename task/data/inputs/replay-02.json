@@ -1,0 +1,206 @@
+{
+ "format": "sf-replay-v1",
+ "seed": 20260227,
+ "difficulty": "expert",
+ "final_tick": 360,
+ "events": [
+  {
+   "tick": 0,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": true
+  },
+  {
+   "tick": 25,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": false
+  },
+  {
+   "tick": 5,
+   "type": "key",
+   "code": "ArrowDown",
+   "down": true
+  },
+  {
+   "tick": 15,
+   "type": "key",
+   "code": "ArrowDown",
+   "down": false
+  },
+  {
+   "tick": 30,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": true
+  },
+  {
+   "tick": 55,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": false
+  },
+  {
+   "tick": 60,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": true
+  },
+  {
+   "tick": 85,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": false
+  },
+  {
+   "tick": 90,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": true
+  },
+  {
+   "tick": 115,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": false
+  },
+  {
+   "tick": 95,
+   "type": "key",
+   "code": "ArrowDown",
+   "down": true
+  },
+  {
+   "tick": 105,
+   "type": "key",
+   "code": "ArrowDown",
+   "down": false
+  },
+  {
+   "tick": 120,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": true
+  },
+  {
+   "tick": 145,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": false
+  },
+  {
+   "tick": 150,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": true
+  },
+  {
+   "tick": 175,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": false
+  },
+  {
+   "tick": 180,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": true
+  },
+  {
+   "tick": 205,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": false
+  },
+  {
+   "tick": 185,
+   "type": "key",
+   "code": "ArrowDown",
+   "down": true
+  },
+  {
+   "tick": 195,
+   "type": "key",
+   "code": "ArrowDown",
+   "down": false
+  },
+  {
+   "tick": 210,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": true
+  },
+  {
+   "tick": 235,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": false
+  },
+  {
+   "tick": 240,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": true
+  },
+  {
+   "tick": 265,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": false
+  },
+  {
+   "tick": 270,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": true
+  },
+  {
+   "tick": 295,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": false
+  },
+  {
+   "tick": 275,
+   "type": "key",
+   "code": "ArrowDown",
+   "down": true
+  },
+  {
+   "tick": 285,
+   "type": "key",
+   "code": "ArrowDown",
+   "down": false
+  },
+  {
+   "tick": 300,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": true
+  },
+  {
+   "tick": 325,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": false
+  },
+  {
+   "tick": 330,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": true
+  },
+  {
+   "tick": 355,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": false
+  }
+ ],
+ "checkpoints": [
+  90,
+  180,
+  270,
+  360
+ ]
+}
