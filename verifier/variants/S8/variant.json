@@ -1,0 +1,31 @@
+{
+ "id": "S8",
+ "name": "难度表忽略（偷懒：三档全用标准数值）",
+ "description": "DIFFS 三档生命/速度/射速完全相同。",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "Q02",
+  "Q14",
+  "F03",
+  "F09"
+ ],
+ "must_pass": [
+  "V01",
+  "F01",
+  "F02",
+  "F04",
+  "S01",
+  "S02",
+  "Q01",
+  "Q03"
+ ],
+ "patches": [
+  {
+   "file": "js/engine.js",
+   "find": "  var DIFFS = {\n    casual:   { hp: 5, enemySpeed: 0.85, fireInterval: 10, bulletSpeed: 0.85 },\n    standard: { hp: 3, enemySpeed: 1.0,  fireInterval: 12, bulletSpeed: 1.0 },\n    expert:   { hp: 2, enemySpeed: 1.25, fireInterval: 14, bulletSpeed: 1.25 }\n  };",
+   "replace": "  var DIFFS = {\n    casual:   { hp: 3, enemySpeed: 1.0, fireInterval: 12, bulletSpeed: 1.0 },\n    standard: { hp: 3, enemySpeed: 1.0, fireInterval: 12, bulletSpeed: 1.0 },\n    expert:   { hp: 3, enemySpeed: 1.0, fireInterval: 12, bulletSpeed: 1.0 }\n  };"
+  }
+ ],
+ "files": {},
+ "delete": []
+}
