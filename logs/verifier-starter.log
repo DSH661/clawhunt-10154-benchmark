@@ -1,0 +1,94 @@
+$ python verifier/run_verifier.py --target task/starter --out verifier/starter-report.json --evidence <temp>
+target: C:\Users\17893\AppData\Local\Temp\opencode\build\10154\pkg\task\starter
+  FAIL V01 画布 960×540 且 16:9 比例 | null
+  PASS V02 1440×900 无页面溢出 | {"sw": 1440, "sh": 900, "iw": 1440, "ih": 900}
+  FAIL V03 1280×720 无页面溢出且画布完整可见 | {"sw": 1280, "sh": 720, "iw": 1280, "ih": 720, "rect": null}
+  FAIL V04 HUD 5 项（得分/生命/波次/连击/最高分）可见 | {"hud-score": null, "hud-hp": null, "hud-wave": null, "hud-combo": null, "hud-high": null}
+  FAIL V05 HUD/标题文本对比度 ≥ 4.5:1 | {".hud-label": null, ".hud-value": null, "#game-title": null, "#overlay-text": null}
+  FAIL V06 初始界面（就绪态）截图非纯色且标题/开始按钮可见 | dom={"title": null, "titleVis": false, "btnVis": false, "btnText": null, "overlayVis": false} shot={'std': 23.55, 'colors': 557, 'size': 318
+  FAIL V07 战斗画面像素统计：非背景像素 ≥ 0.4% 且颜色 ≥ 12 种 | bright=0.0000 colors=0
+  FAIL V08 玩家飞船绘制在 (player.x, player.y) | bright140=None bright=None
+  FAIL V09 敌机绘制在敌人位置（包围盒非空） | kind=None frac=0.000 colors=None
+  FAIL V10 子弹 / 敌弹 / 道具在画布上可见 | bullet=None ebullet=None powerup=None
+  FAIL V11 1280×720 下 HUD 可见、无溢出且画布完整 | exception: Page.evaluate: TypeError: Cannot read properties of null (reading 'getBoundingClientRect')
+    at eval (eval at evaluate (:377:30
+  FAIL V12 中文 HUD 标签存在且截图证据非空 | labels=False stats=[{'std': 23.55, 'colors': 557, 'size': 31890}, {'std': 23.55, 'colors': 557, 'size': 31890}]
+  FAIL F01 页面加载：标题含「星港防线」且 canvas/__game 就绪 | {"title": "星港防线（起始骨架 · 未实现）", "canvas": false, "game": "undefined"}
+  FAIL F02 window.__game 六方法齐全，reset 返回初始快照 | {"missing": "all"}
+  FAIL F03 reset 初始状态：三档生命 5/3/2，玩家 (480,480) | exception: Page.evaluate: TypeError: Cannot read properties of undefined (reading 'reset')
+    at eval (eval at evaluate (:377:30), <anonymo
+  FAIL F04 点击「开始游戏」启动并隐藏遮罩，实时主循环推进 | exception: Page.click: Timeout 4000ms exceeded.
+Call log:
+  - waiting for locator("#btn-start")
+
+  FAIL F05 「暂停」按钮：文案 暂停/继续 切换，暂停期间 tick 冻结 | exception: Page.click: Timeout 4000ms exceeded.
+Call log:
+  - waiting for locator("#btn-pause")
+
+  FAIL F06 真实键盘方向键移动飞船（实时循环） | exception: Page.evaluate: TypeError: Cannot read properties of undefined (reading 'reset')
+    at eval (eval at evaluate (:377:30), <anonymo
+  FAIL F07 鼠标/触控拖动映射到画布逻辑坐标 | exception: Page.evaluate: TypeError: Cannot read properties of undefined (reading 'reset')
+    at eval (eval at evaluate (:377:30), <anonymo
+  FAIL F08 HUD 与引擎同步（600 tick：得分 800 / 连击 6 / 波次 2/5 / 生命 5） | exception: Page.evaluate: TypeError: Cannot read properties of null (reading 'textContent')
+    at eval (eval at evaluate (:377:30), <anonym
+  FAIL F09 难度选择：选项含 休闲/标准/专家，选 expert 开局 hp=2 | exception: Page.select_option: Timeout 4000ms exceeded.
+Call log:
+  - waiting for locator("#difficulty-select")
+
+  FAIL F10 最高分写入 localStorage(sf_highscore) 并显示 #hud-high | exception: Page.evaluate: TypeError: Cannot read properties of null (reading 'textContent')
+    at eval (eval at evaluate (:377:30), <anonym
+  FAIL F11 游戏结束：遮罩显示且标题含「结束」、正文含最终得分 | phase=None overlay=None title= text=
+  FAIL F12 KeyR 从游戏结束重开：phase=playing, tick 复位, score=0 | exception: Page.evaluate: TypeError: Cannot read properties of undefined (reading 'snapshot')
+    at eval (eval at evaluate (:377:30), <anon
+  FAIL F13 完整通关回放：phase=victory，胜利遮罩含「胜利」，HUD 得分=14200 | phase=None overlay=None title= hud=
+  FAIL F14 实时主循环：点击开始 500ms 后 tick 在 15–45，HUD 同步 | exception: Page.click: Timeout 4000ms exceeded.
+Call log:
+  - waiting for locator("#btn-start")
+
+  FAIL Q01 reset 初始状态（标准难度） | window.__game is missing
+  FAIL Q02 三档难度生命值表（休闲 5 / 专家 2） | window.__game is missing
+  FAIL Q03 开局首 tick 状态 | window.__game is missing
+  FAIL Q04 自动开火：第 12 tick 首发射击 | window.__game is missing
+  FAIL Q05 标准难度 300 tick 零容差快照 | window.__game is missing
+  FAIL Q06 标准难度 900 tick 零容差快照 | window.__game is missing
+  FAIL Q07 标准难度 1512 tick（第 3 波进行中）零容差快照 | window.__game is missing
+  FAIL Q08 键盘移动序列零容差快照 | window.__game is missing
+  FAIL Q09 边界钳制（x∈[14,946], y∈[14,526]） | window.__game is missing
+  FAIL Q10 指针/触控位置映射与钳制 | window.__game is missing
+  FAIL Q11 暂停/继续：暂停期间 step 不推进 | window.__game is missing
+  FAIL Q12 KeyR 重开（tick/score/波次复位） | window.__game is missing
+  FAIL Q13 同种子可重复 / 不同种子不同 | window.__game is missing
+  FAIL Q14 休闲难度 600 tick 零容差快照 | window.__game is missing
+  FAIL Q15 专家难度 600 tick 零容差快照 | window.__game is missing
+  FAIL Q16 连击/倍率/得分（通关回放 600 tick：6 连击 / 800 分） | window.__game is missing
+  FAIL Q17 道具拾取：散射升级至 2 级（504 tick） | window.__game is missing
+  FAIL Q18 分裂体死亡产生 2 枚碎片（1265 tick） | window.__game is missing
+  FAIL Q19 Boss 悬停与三向弹幕（2720 tick） | window.__game is missing
+  FAIL Q20 完整通关回放：phase=victory, wave=5, 零容差终态 | window.__game is missing
+  FAIL Q21 标准难度挂机 3315 tick 游戏结束并冻结 | window.__game is missing
+  FAIL Q22 输入回放 replay-01 零容差快照（含检查点） | window.__game is missing
+  FAIL Q23 输入回放 replay-02 零容差快照（含检查点） | window.__game is missing
+  FAIL Q24 输入回放 replay-03 零容差快照（含检查点） | window.__game is missing
+  FAIL S01 首次加载零 console 错误 / 零 pageerror / 零失败请求 | errs=[] dom={"game": "undefined", "canvas": false}
+  PASS S02 无外部网络请求（全部同源本机静态文件） | requests=1 external=[]
+  FAIL S03 实时运行 600ms 截图证据 + tick 推进 + 零错误 | exception: Page.click: Timeout 4000ms exceeded.
+Call log:
+  - waiting for locator("#btn-start")
+
+  FAIL S04 AudioContext 不可用时仍可运行（音效全保护） | exception: Page.click: Timeout 4000ms exceeded.
+Call log:
+  - waiting for locator("#btn-start")
+
+  FAIL S05 最高分跨页面刷新持久保留（localStorage） | exception: Page.evaluate: TypeError: Cannot read properties of null (reading 'textContent')
+    at eval (eval at evaluate (:377:30), <anonym
+  FAIL S06 暂停期间实时循环停止（300ms 内 tick 不变） | exception: Page.click: Timeout 4000ms exceeded.
+Call log:
+  - waiting for locator("#btn-start")
+
+group V: 1/12
+group F: 0/14
+group Q: 0/24
+group S: 1/6
+SUMMARY: 2/56 PASS -> FAIL (33.5s)
+
+[exit 1]
