@@ -1,0 +1,29 @@
+{
+ "id": "S7",
+ "name": "连击倍率失效（偷懒：永远 1 倍分）",
+ "description": "score 忽略连击倍率（combo 仍然累加）。",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "Q16",
+  "Q20"
+ ],
+ "must_pass": [
+  "V01",
+  "F01",
+  "F02",
+  "F04",
+  "S01",
+  "S02",
+  "Q01",
+  "Q03"
+ ],
+ "patches": [
+  {
+   "file": "js/engine.js",
+   "find": "      var mult = 1 + Math.min(COMBO_MAX_MULT - 1, Math.floor((this.combo - 1) / COMBO_STEP));\n      this.score += ENEMY_STATS[e.kind].score * mult;",
+   "replace": "      this.score += ENEMY_STATS[e.kind].score;"
+  }
+ ],
+ "files": {},
+ "delete": []
+}
