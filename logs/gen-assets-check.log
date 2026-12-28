@@ -1,0 +1,4 @@
+$ python tools/gen_assets.py --check
+gen_assets --check: OK (11 files)
+
+[exit 0]
