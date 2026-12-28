@@ -1,0 +1,237 @@
+{
+ "format": "sf-spawns-v1",
+ "seed": 20260227,
+ "recordedOn": {
+  "difficulty": "casual",
+  "replay": "inputs/replay-victory.json"
+ },
+ "totalWaves": 5,
+ "note": "Wave composition (kinds, spawn ticks, base x) depends only on the PRNG seed, not on difficulty or player input.",
+ "waves": [
+  {
+   "wave": 1,
+   "startTick": 0,
+   "events": [
+    {
+     "atTick": 30,
+     "kind": "dart",
+     "x": 223
+    },
+    {
+     "atTick": 60,
+     "kind": "dart",
+     "x": 247
+    },
+    {
+     "atTick": 90,
+     "kind": "dart",
+     "x": 755
+    },
+    {
+     "atTick": 120,
+     "kind": "dart",
+     "x": 511
+    },
+    {
+     "atTick": 150,
+     "kind": "dart",
+     "x": 817
+    },
+    {
+     "atTick": 180,
+     "kind": "dart",
+     "x": 820
+    }
+   ]
+  },
+  {
+   "wave": 2,
+   "startTick": 537,
+   "events": [
+    {
+     "atTick": 567,
+     "kind": "dart",
+     "x": 460
+    },
+    {
+     "atTick": 597,
+     "kind": "weaver",
+     "x": 247
+    },
+    {
+     "atTick": 627,
+     "kind": "dart",
+     "x": 621
+    },
+    {
+     "atTick": 657,
+     "kind": "weaver",
+     "x": 672
+    },
+    {
+     "atTick": 687,
+     "kind": "dart",
+     "x": 421
+    },
+    {
+     "atTick": 717,
+     "kind": "dart",
+     "x": 757
+    },
+    {
+     "atTick": 747,
+     "kind": "weaver",
+     "x": 766
+    },
+    {
+     "atTick": 777,
+     "kind": "weaver",
+     "x": 94
+    }
+   ]
+  },
+  {
+   "wave": 3,
+   "startTick": 1115,
+   "events": [
+    {
+     "atTick": 1145,
+     "kind": "splitter",
+     "x": 442
+    },
+    {
+     "atTick": 1175,
+     "kind": "splitter",
+     "x": 830
+    },
+    {
+     "atTick": 1205,
+     "kind": "splitter",
+     "x": 181
+    },
+    {
+     "atTick": 1235,
+     "kind": "splitter",
+     "x": 758
+    },
+    {
+     "atTick": 1265,
+     "kind": "splitter",
+     "x": 804
+    },
+    {
+     "atTick": 1295,
+     "kind": "weaver",
+     "x": 298
+    },
+    {
+     "atTick": 1325,
+     "kind": "weaver",
+     "x": 299
+    },
+    {
+     "atTick": 1355,
+     "kind": "splitter",
+     "x": 455
+    },
+    {
+     "atTick": 1385,
+     "kind": "dart",
+     "x": 295
+    },
+    {
+     "atTick": 1415,
+     "kind": "weaver",
+     "x": 213
+    }
+   ]
+  },
+  {
+   "wave": 4,
+   "startTick": 1844,
+   "events": [
+    {
+     "atTick": 1874,
+     "kind": "weaver",
+     "x": 442
+    },
+    {
+     "atTick": 1904,
+     "kind": "weaver",
+     "x": 452
+    },
+    {
+     "atTick": 1934,
+     "kind": "dart",
+     "x": 490
+    },
+    {
+     "atTick": 1964,
+     "kind": "dart",
+     "x": 634
+    },
+    {
+     "atTick": 1994,
+     "kind": "dart",
+     "x": 396
+    },
+    {
+     "atTick": 2024,
+     "kind": "weaver",
+     "x": 666
+    },
+    {
+     "atTick": 2054,
+     "kind": "splitter",
+     "x": 287
+    },
+    {
+     "atTick": 2084,
+     "kind": "weaver",
+     "x": 398
+    },
+    {
+     "atTick": 2114,
+     "kind": "weaver",
+     "x": 743
+    },
+    {
+     "atTick": 2144,
+     "kind": "weaver",
+     "x": 763
+    },
+    {
+     "atTick": 2174,
+     "kind": "weaver",
+     "x": 356
+    },
+    {
+     "atTick": 2204,
+     "kind": "splitter",
+     "x": 547
+    }
+   ]
+  },
+  {
+   "wave": 5,
+   "startTick": 2491,
+   "events": [
+    {
+     "atTick": 2521,
+     "kind": "boss",
+     "x": 480
+    },
+    {
+     "atTick": 2581,
+     "kind": "dart",
+     "x": 200
+    },
+    {
+     "atTick": 2611,
+     "kind": "dart",
+     "x": 760
+    }
+   ]
+  }
+ ]
+}
