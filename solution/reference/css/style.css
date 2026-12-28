@@ -1,0 +1,180 @@
+/* 星港防线 / Starport Defense — layout & HUD */
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #03050c;
+  color: #f1f5ff;
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+  overflow: hidden;
+}
+
+#app {
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 8px 12px 6px;
+  background: #03050c;
+}
+
+#topbar {
+  width: min(100%, 1000px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 8px;
+  background: #0b1220;
+  border: 1px solid #1d2b4a;
+  border-radius: 10px;
+}
+
+#game-title {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: 2px;
+  color: #8fe3ff;
+  white-space: nowrap;
+}
+
+#hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  justify-content: flex-end;
+  background: #0b1220;
+  color: #f8fafc;
+}
+
+.hud-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #0b1220;
+}
+
+.hud-label {
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.hud-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+  min-width: 26px;
+  text-align: right;
+}
+
+#stage {
+  position: relative;
+  width: min(96vw, calc((100vh - 130px) * 16 / 9), 960px);
+  aspect-ratio: 16 / 9;
+  border: 1px solid #2a3f66;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  background: #050914;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+  touch-action: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  padding: 20px;
+  background: rgba(3, 7, 18, 0.78);
+  backdrop-filter: blur(2px);
+}
+
+.overlay.hidden { display: none; }
+
+#overlay-title {
+  margin: 0;
+  font-size: 44px;
+  letter-spacing: 6px;
+  color: #8fe3ff;
+  text-shadow: 0 0 18px rgba(56, 214, 255, 0.55);
+}
+
+#overlay-text {
+  margin: 0;
+  font-size: 17px;
+  color: #dbe7ff;
+  max-width: 640px;
+  line-height: 1.6;
+}
+
+#overlay-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.select-label { color: #cbd5e1; font-size: 15px; }
+
+select, button {
+  font-family: inherit;
+  font-size: 16px;
+  padding: 8px 18px;
+  border-radius: 8px;
+  border: 1px solid #2f4f86;
+  background: #12203a;
+  color: #f1f5ff;
+  cursor: pointer;
+}
+
+select:focus-visible, button:focus-visible {
+  outline: 2px solid #38d6ff;
+  outline-offset: 2px;
+}
+
+button:hover { background: #1b3057; }
+
+#btn-start {
+  background: #0e7490;
+  border-color: #38d6ff;
+  font-weight: 700;
+}
+
+#btn-start:hover { background: #0891b2; }
+
+#controls {
+  width: min(100%, 1000px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: #94a3b8;
+  background: #0b1220;
+  border: 1px solid #1d2b4a;
+  border-radius: 10px;
+}
+
+#controls .spacer { flex: 1; }
+#controls button { padding: 5px 14px; font-size: 14px; }
