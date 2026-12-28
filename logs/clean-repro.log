@@ -1,0 +1,28 @@
+# clean-repro — #10154 星港防线题包（全新临时拷贝）
+# copy: <temp>/pkg  (source: build/10154/pkg)
+# python: 3.12.10 | node: v22.23.2 | platform: win32
+
+$ python tools/gen_assets.py --check   # rc=0 0.2s
+gen_assets --check: OK (11 files)
+
+$ cd solution/reference && node --test tests/engine.test.js   # rc=0 0.2s
+# tests 15
+# pass 15
+# fail 0
+
+$ python verifier/run_verifier.py --target solution/reference --out <temp>/report.json --evidence <temp>/evidence   # rc=0 10.7s
+group V: 12/12
+group F: 14/14
+group Q: 24/24
+group S: 6/6
+SUMMARY: 56/56 PASS -> PASS (10.6s)
+
+$ python tools/check_package.py --no-write   # rc=0 0.2s
+[1. task] 7/7 checks passed
+[2. solution] 7/7 checks passed
+[3. verification] 9/9 checks passed
+[4. provenance] 6/6 checks passed
+4/4 parts present
+manifest: ok (71 files, 0 missing, 0 extra, 0 mismatched)
+
+# clean-repro: OK
