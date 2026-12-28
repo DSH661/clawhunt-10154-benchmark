@@ -1,0 +1,29 @@
+{
+ "id": "S5",
+ "name": "无道具掉落（偷懒：删掉每 5 杀掉落）",
+ "description": "powerups 永远不出现：散射/护盾升级缺失。",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "Q17",
+  "Q20"
+ ],
+ "must_pass": [
+  "V01",
+  "F01",
+  "F02",
+  "F04",
+  "S01",
+  "S02",
+  "Q01",
+  "Q03"
+ ],
+ "patches": [
+  {
+   "file": "js/engine.js",
+   "find": "      if (this.kills % POWERUP_DROP_EVERY === 0) {",
+   "replace": "      if (false && this.kills % POWERUP_DROP_EVERY === 0) {"
+  }
+ ],
+ "files": {},
+ "delete": []
+}
