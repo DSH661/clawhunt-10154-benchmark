@@ -1,0 +1,28 @@
+{
+ "id": "S9",
+ "name": "分裂体不分裂（偷懒：死亡不生成碎片）",
+ "description": "splitter 死亡只计分，不产生 2 枚 shard。",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "Q18"
+ ],
+ "must_pass": [
+  "V01",
+  "F01",
+  "F02",
+  "F04",
+  "S01",
+  "S02",
+  "Q01",
+  "Q03"
+ ],
+ "patches": [
+  {
+   "file": "js/engine.js",
+   "find": "      if (e.kind === 'splitter') {\n        this._spawnShard(e.x - 12, e.y, -1.4);\n        this._spawnShard(e.x + 12, e.y, 1.4);\n      }",
+   "replace": "      if (e.kind === 'never') {\n        this._spawnShard(e.x - 12, e.y, -1.4);\n        this._spawnShard(e.x + 12, e.y, 1.4);\n      }"
+  }
+ ],
+ "files": {},
+ "delete": []
+}
