@@ -1,0 +1,75 @@
+{
+ "format": "sf-replay-v1",
+ "seed": 20260227,
+ "difficulty": "standard",
+ "final_tick": 300,
+ "events": [
+  {
+   "tick": 0,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": true
+  },
+  {
+   "tick": 40,
+   "type": "key",
+   "code": "ArrowLeft",
+   "down": false
+  },
+  {
+   "tick": 40,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": true
+  },
+  {
+   "tick": 70,
+   "type": "key",
+   "code": "ArrowRight",
+   "down": false
+  },
+  {
+   "tick": 80,
+   "type": "pointer",
+   "x": 300.5,
+   "y": 420.25
+  },
+  {
+   "tick": 100,
+   "type": "key",
+   "code": "KeyP",
+   "down": true
+  },
+  {
+   "tick": 140,
+   "type": "key",
+   "code": "KeyP",
+   "down": true
+  },
+  {
+   "tick": 150,
+   "type": "key",
+   "code": "ArrowUp",
+   "down": true
+  },
+  {
+   "tick": 180,
+   "type": "key",
+   "code": "ArrowUp",
+   "down": false
+  },
+  {
+   "tick": 200,
+   "type": "pointer",
+   "x": 520,
+   "y": 470
+  }
+ ],
+ "checkpoints": [
+  60,
+  120,
+  180,
+  240,
+  300
+ ]
+}
