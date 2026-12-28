@@ -1,0 +1,29 @@
+{
+ "id": "S4",
+ "name": "只做第一波（偷懒：第 1 波清场直接胜利）",
+ "description": "不生成第 2–5 波，第 1 波结束即进入 victory。",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "Q07",
+  "Q20"
+ ],
+ "must_pass": [
+  "V01",
+  "F01",
+  "F02",
+  "F04",
+  "S01",
+  "S02",
+  "Q01",
+  "Q03"
+ ],
+ "patches": [
+  {
+   "file": "js/engine.js",
+   "find": "        if (this.wave === TOTAL_WAVES) this.phase = 'victory';",
+   "replace": "        if (this.wave >= 1) this.phase = 'victory';"
+  }
+ ],
+ "files": {},
+ "delete": []
+}
