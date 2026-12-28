@@ -1,0 +1,592 @@
+{
+ "format": "sf-rubric-v1",
+ "task": "10154 星港防线 · 太空射击 Visual Coding 网页游戏（中等 · #01227）",
+ "judgement": "每条为 是/否 判定：全部 56 条为「是」= PASS；任一「否」= FAIL。自动检查 id 与 verifier/report.json 的 checks 一一对应。",
+ "total": 56,
+ "groups": {
+  "V": {
+   "title": "视觉",
+   "count": 12
+  },
+  "F": {
+   "title": "功能",
+   "count": 14
+  },
+  "Q": {
+   "title": "定量（独立 Python oracle 零容差）",
+   "count": 24
+  },
+  "S": {
+   "title": "冒烟/运行稳健性",
+   "count": 6
+  }
+ },
+ "baseline": {
+  "starter": "2/56 FAIL",
+  "reference": "56/56 PASS",
+  "alt": "56/56 PASS",
+  "lazy_variants": "S1–S9 全部 FAIL 且命中 must_fail"
+ },
+ "items": [
+  {
+   "id": "V01",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "画布内部尺寸 960×540 且显示比例 16:9（±0.03），1440×900 下显示宽度 ≥ 480 px",
+   "method": "读取 canvas.width/height 与 getBoundingClientRect",
+   "threshold": "w=960,h=540；|cw/ch−16/9|≤0.03；cw≥480",
+   "evidence": "verifier/evidence/v03-1280x720.png",
+   "auto_check": "V01"
+  },
+  {
+   "id": "V02",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "1440×900 视口下页面无横向/纵向滚动溢出",
+   "method": "documentElement.scrollWidth/scrollHeight 与 innerWidth/innerHeight 比较",
+   "threshold": "scrollWidth≤innerWidth+1 且 scrollHeight≤innerHeight+1",
+   "evidence": "verifier/report.json V02",
+   "auto_check": "V02"
+  },
+  {
+   "id": "V03",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "1280×720 视口下无页面溢出，且画布四边都在视口内、显示宽度 > 500",
+   "method": "同 V02 + canvas 矩形四边比较",
+   "threshold": "溢出 = 0；l,t ≥ −1；r,b ≤ 视口+1；w>500",
+   "evidence": "verifier/evidence/v03-1280x720.png",
+   "auto_check": "V03"
+  },
+  {
+   "id": "V04",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "HUD 五项（#hud-score/#hud-hp/#hud-wave/#hud-combo/#hud-high）可见、文本非空且位于视口内",
+   "method": "逐元素 getBoundingClientRect + computed style + textContent",
+   "threshold": "5/5 元素宽高>0、可见、文本非空、top/left ≥ 0",
+   "evidence": "verifier/report.json V04",
+   "auto_check": "V04"
+  },
+  {
+   "id": "V05",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "HUD 标签/数值、页面标题、遮罩正文对背景的 WCAG 对比度 ≥ 4.5:1",
+   "method": "在页面内解析 computed color 与有效背景色，按 WCAG 相对亮度公式计算",
+   "threshold": "4/4 选择器对比度 ≥ 4.5",
+   "evidence": "verifier/report.json V05",
+   "auto_check": "V05"
+  },
+  {
+   "id": "V06",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "就绪态遮罩可见、标题含「星港防线」、开始按钮可见；1440×900 截图非纯色",
+   "method": "DOM 可见性 + page.screenshot PNG 用 Pillow 统计亮度标准差/量化颜色数",
+   "threshold": "标题/按钮/遮罩均可见；截图 std>5 且量化颜色>15",
+   "evidence": "verifier/evidence/v06-ready-1440.png",
+   "auto_check": "V06"
+  },
+  {
+   "id": "V07",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "战斗画面（标准开局 200 tick）整帧非背景像素占比 ≥ 0.4% 且量化颜色 ≥ 12 种",
+   "method": "canvas.getContext('2d').getImageData(0,0,960,540) 统计亮度>45 像素与 5-bit 量化颜色",
+   "threshold": "bright/total ≥ 0.004；colors ≥ 12",
+   "evidence": "verifier/evidence/v07-battle-1440.png",
+   "auto_check": "V07"
+  },
+  {
+   "id": "V08",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "玩家飞船绘制在 (player.x, player.y)：中心 ±22 px 框内亮度 ≥ 140 的像素 ≥ 8",
+   "method": "200 tick 快照的 player 坐标 → canvas 像素包围盒统计",
+   "threshold": "bright140 ≥ 8",
+   "evidence": "verifier/report.json V08",
+   "auto_check": "V08"
+  },
+  {
+   "id": "V09",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "首只存活敌机绘制在其坐标：半径包围盒内亮度>45 像素占比 ≥ 2% 且颜色 ≥ 2",
+   "method": "快照 enemies[0] + ENEMY_STATS 半径 → canvas 像素统计",
+   "threshold": "bright/total ≥ 0.02；colors ≥ 2",
+   "evidence": "verifier/report.json V09",
+   "auto_check": "V09"
+  },
+  {
+   "id": "V10",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "玩家子弹、Boss 敌弹、道具在画布上可见（分别在 600/2720/470 tick 通关前缀）",
+   "method": "三组 ops+像素包围盒统计",
+   "threshold": "子弹 bright140 ≥ 4；敌弹 bright140 ≥ 6；道具 bright ≥ 10",
+   "evidence": "verifier/report.json V10",
+   "auto_check": "V10"
+  },
+  {
+   "id": "V11",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "1280×720 下 HUD 得分仍可见、画布完整且无溢出",
+   "method": "视口 1280×720 下 DOM 矩形测量",
+   "threshold": "无溢出 + canvas 四边在视口内 + #hud-score 在视口内",
+   "evidence": "verifier/report.json V11",
+   "auto_check": "V11"
+  },
+  {
+   "id": "V12",
+   "group": "V",
+   "category": "视觉",
+   "criterion": "页面文本含中文 HUD 标签 得分/生命/波次/连击；截图证据非空",
+   "method": "body.innerText 关键字 + Pillow 复查 v06/v07 截图",
+   "threshold": "4/4 标签存在；2 张截图均 ≥ 5000 B 且 std>5",
+   "evidence": "verifier/evidence/v06-ready-1440.png, v07-battle-1440.png",
+   "auto_check": "V12"
+  },
+  {
+   "id": "F01",
+   "group": "F",
+   "category": "功能",
+   "criterion": "页面加载：document.title 含「星港防线」、#game-canvas 存在、window.__game 为对象",
+   "method": "加载后 evaluate 读取 title/DOM 类型",
+   "threshold": "3/3 成立",
+   "evidence": "verifier/report.json F01",
+   "auto_check": "F01"
+  },
+  {
+   "id": "F02",
+   "group": "F",
+   "category": "功能",
+   "criterion": "window.__game 具备 reset/start/step/snapshot/key/pointer 六个函数；reset(20260227,'standard') 返回 tick=0、phase=ready 的快照",
+   "method": "typeof 检查 + 调用 reset 读取返回值",
+   "threshold": "6/6 为 function；tick=0 且 phase=ready",
+   "evidence": "verifier/report.json F02",
+   "auto_check": "F02"
+  },
+  {
+   "id": "F03",
+   "group": "F",
+   "category": "功能",
+   "criterion": "reset 初始状态：三档难度生命 5/3/2，玩家 (480,480)，wave=0，phase=ready，spread=1，shield=0",
+   "method": "依次 reset casual/standard/expert 读快照",
+   "threshold": "全部字段匹配",
+   "evidence": "verifier/report.json F03",
+   "auto_check": "F03"
+  },
+  {
+   "id": "F04",
+   "group": "F",
+   "category": "功能",
+   "criterion": "点击「开始游戏」后 350ms：phase=playing、tick≥3、遮罩隐藏",
+   "method": "Playwright 真实点击 #btn-start + 等待 + 读取",
+   "threshold": "phase=playing 且 tick≥3 且 overlay 隐藏",
+   "evidence": "verifier/report.json F04",
+   "auto_check": "F04"
+  },
+  {
+   "id": "F05",
+   "group": "F",
+   "category": "功能",
+   "criterion": "「暂停」按钮：phase 在 playing/paused 切换、按钮文案 暂停↔继续、暂停 250ms 内 tick 冻结",
+   "method": "连续两次真实点击 #btn-pause 并比较 tick/文案",
+   "threshold": "两次切换均成立且暂停期 tick 不变",
+   "evidence": "verifier/report.json F05",
+   "auto_check": "F05"
+  },
+  {
+   "id": "F06",
+   "group": "F",
+   "category": "功能",
+   "criterion": "真实键盘：按住 ArrowLeft 300ms 后玩家 x 减少 >5；再按住 ArrowRight 200ms 后 x 增加 >5",
+   "method": "page.keyboard.down/up + 实时循环采样",
+   "threshold": "x1 < x0−5 且 x2 > x1+5",
+   "evidence": "verifier/report.json F06",
+   "auto_check": "F06"
+  },
+  {
+   "id": "F07",
+   "group": "F",
+   "category": "功能",
+   "criterion": "鼠标在画布按住拖动到 (25%,25%) 处：玩家逻辑坐标 ≈ (240,135)（±8）",
+   "method": "page.mouse down/move/up 真实指针事件 → 读取快照",
+   "threshold": "|x−240|≤8 且 |y−135|≤8",
+   "evidence": "verifier/report.json F07",
+   "auto_check": "F07"
+  },
+  {
+   "id": "F08",
+   "group": "F",
+   "category": "功能",
+   "criterion": "HUD 与引擎同步：通关回放 600 tick 前缀后 #hud-score=800、#hud-hp=5、#hud-wave=2/5、#hud-combo=6",
+   "method": "同步 ops + post=pause 后读取 DOM 文本与快照比对",
+   "threshold": "四项均与快照一致且快照 score=800、combo=6",
+   "evidence": "verifier/report.json F08",
+   "auto_check": "F08"
+  },
+  {
+   "id": "F09",
+   "group": "F",
+   "category": "功能",
+   "criterion": "难度下拉含 休闲/标准/专家；选 expert 后点击开始：difficulty=expert、hp=2、phase=playing",
+   "method": "select_option + 点击 + 读取快照",
+   "threshold": "3 个选项文案存在且 expert 开局 hp=2",
+   "evidence": "verifier/report.json F09",
+   "auto_check": "F09"
+  },
+  {
+   "id": "F10",
+   "group": "F",
+   "category": "功能",
+   "criterion": "最高分写入 localStorage（键 sf_highscore）并显示在 #hud-high：清空后跑 600 tick（800 分）",
+   "method": "清除 localStorage → 重载 → 同步 ops → 读 localStorage 与 DOM",
+   "threshold": "sf_highscore='800' 且 #hud-high='800'",
+   "evidence": "verifier/report.json F10",
+   "auto_check": "F10"
+  },
+  {
+   "id": "F11",
+   "group": "F",
+   "category": "功能",
+   "criterion": "标准难度挂机 3315 tick → phase=gameover；遮罩可见、标题含「结束」、正文含最终得分 550",
+   "method": "同步 ops step(3315) → 读取快照与遮罩文本",
+   "threshold": "phase=gameover 且遮罩可见、标题含「结束」、正文含 550",
+   "evidence": "verifier/report.json F11",
+   "auto_check": "F11"
+  },
+  {
+   "id": "F12",
+   "group": "F",
+   "category": "功能",
+   "criterion": "游戏结束后 KeyR 重开：phase=playing、tick=0、score=0、wave=1；再 step(5) 得 tick=5",
+   "method": "gameover 状态注入 key('KeyR',true)",
+   "threshold": "字段全部匹配",
+   "evidence": "verifier/report.json F12",
+   "auto_check": "F12"
+  },
+  {
+   "id": "F13",
+   "group": "F",
+   "category": "功能",
+   "criterion": "执行通关回放：phase=victory、胜利遮罩可见、标题含「胜利」、#hud-score=14200",
+   "method": "同步 ops 完整 replay-victory → 读快照与 DOM",
+   "threshold": "phase=victory 且标题含「胜利」且 HUD 得分 14200",
+   "evidence": "verifier/report.json F13",
+   "auto_check": "F13"
+  },
+  {
+   "id": "F14",
+   "group": "F",
+   "category": "功能",
+   "criterion": "实时主循环：点击开始 500ms 后 tick∈[15,45]，#hud-score 与 #hud-wave 和快照一致",
+   "method": "真实点击 + 等待 + 同步读取",
+   "threshold": "15≤tick≤45 且 DOM 与快照一致",
+   "evidence": "verifier/report.json F14",
+   "auto_check": "F14"
+  },
+  {
+   "id": "Q01",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：reset 初始状态（标准难度）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q01；verifier/report.json Q01",
+   "auto_check": "Q01"
+  },
+  {
+   "id": "Q02",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：三档难度生命值表（休闲 5 / 专家 2）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 2 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q02；verifier/report.json Q02",
+   "auto_check": "Q02"
+  },
+  {
+   "id": "Q03",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：开局首 tick 状态",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q03；verifier/report.json Q03",
+   "auto_check": "Q03"
+  },
+  {
+   "id": "Q04",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：自动开火：第 12 tick 首发射击",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q04；verifier/report.json Q04",
+   "auto_check": "Q04"
+  },
+  {
+   "id": "Q05",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：标准难度 300 tick 零容差快照",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q05；verifier/report.json Q05",
+   "auto_check": "Q05"
+  },
+  {
+   "id": "Q06",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：标准难度 900 tick 零容差快照",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q06；verifier/report.json Q06",
+   "auto_check": "Q06"
+  },
+  {
+   "id": "Q07",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：标准难度 1512 tick（第 3 波进行中）零容差快照",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q07；verifier/report.json Q07",
+   "auto_check": "Q07"
+  },
+  {
+   "id": "Q08",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：键盘移动序列零容差快照",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 7 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q08；verifier/report.json Q08",
+   "auto_check": "Q08"
+  },
+  {
+   "id": "Q09",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：边界钳制（x∈[14,946], y∈[14,526]）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 8 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q09；verifier/report.json Q09",
+   "auto_check": "Q09"
+  },
+  {
+   "id": "Q10",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：指针/触控位置映射与钳制",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 6 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q10；verifier/report.json Q10",
+   "auto_check": "Q10"
+  },
+  {
+   "id": "Q11",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：暂停/继续：暂停期间 step 不推进",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 4 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q11；verifier/report.json Q11",
+   "auto_check": "Q11"
+  },
+  {
+   "id": "Q12",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：KeyR 重开（tick/score/波次复位）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 6 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q12；verifier/report.json Q12",
+   "auto_check": "Q12"
+  },
+  {
+   "id": "Q13",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：同种子可重复 / 不同种子不同；同一脚本内 snaps[0] 与 snaps[2]（同种子 20260227 重跑）逐字段相等，snaps[0] 与 snaps[1]（种子 777）不相等",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 3 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q13；verifier/report.json Q13",
+   "auto_check": "Q13"
+  },
+  {
+   "id": "Q14",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：休闲难度 600 tick 零容差快照；终态 tick=600 且底生命按休闲档（hp=5 起）演算",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, casual) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q14；verifier/report.json Q14",
+   "auto_check": "Q14"
+  },
+  {
+   "id": "Q15",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：专家难度 600 tick 零容差快照；终态 tick=600 且按专家档（hp=2、速度 ×1.25、射速 14）演算",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, expert) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q15；verifier/report.json Q15",
+   "auto_check": "Q15"
+  },
+  {
+   "id": "Q16",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：连击/倍率/得分（通关回放 600 tick：6 连击 / 800 分）；终态 tick=600、score=800、combo=6、kills=6（连击倍率 ×2 生效）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, casual) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q16；verifier/report.json Q16",
+   "auto_check": "Q16"
+  },
+  {
+   "id": "Q17",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：道具拾取：散射升级至 2 级（504 tick）；终态 tick=504、player.spread=2（拾取散射道具）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, casual) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q17；verifier/report.json Q17",
+   "auto_check": "Q17"
+  },
+  {
+   "id": "Q18",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：分裂体死亡产生 2 枚碎片（1265 tick）；终态 tick=1265 场上存在 kind=shard 的碎片（分裂体死亡生成 2 枚）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, casual) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q18；verifier/report.json Q18",
+   "auto_check": "Q18"
+  },
+  {
+   "id": "Q19",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：Boss 悬停与三向弹幕（2720 tick）；终态 tick=2720 存在 kind=boss 敌机且 ebullets 非空（三向弹幕）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, casual) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 1 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q19；verifier/report.json Q19",
+   "auto_check": "Q19"
+  },
+  {
+   "id": "Q20",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：完整通关回放：phase=victory, wave=5, 零容差终态；终态必须为 phase=victory, wave=5, tick=3077, score=14200, kills=51, player.spread=3",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, casual) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 3 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q20；verifier/report.json Q20",
+   "auto_check": "Q20"
+  },
+  {
+   "id": "Q21",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：标准难度挂机 3315 tick 游戏结束并冻结；tick=3315 时 phase=gameover、hp=0；再 step(50) 状态完全不变（冻结）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 2 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q21；verifier/report.json Q21",
+   "auto_check": "Q21"
+  },
+  {
+   "id": "Q22",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：输入回放 replay-01 零容差快照（含检查点）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, standard) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 5 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q22；verifier/report.json Q22",
+   "auto_check": "Q22"
+  },
+  {
+   "id": "Q23",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：输入回放 replay-02 零容差快照（含检查点）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(20260227, expert) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 4 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q23；verifier/report.json Q23",
+   "auto_check": "Q23"
+  },
+  {
+   "id": "Q24",
+   "group": "Q",
+   "category": "定量",
+   "criterion": "与独立 Python oracle 期望快照逐字段零容差一致（tick/phase/wave/score/combo/kills/rngState/nextId/player/bullets/enemies/ebullets/powerups/waveClearAt/queueRemaining）：输入回放 replay-03 零容差快照（含检查点）",
+   "method": "run_verifier.py 先用 verifier/oracle.py 复核 goldens.json，再把同一组 ops 通过单个 page.evaluate 同步注入 window.__game（从 reset(10154, casual) 起算），逐字段 deep-equal",
+   "threshold": "字段差异数 = 0（位置按 floor(v*1000+0.5)/1000 取 3 位小数）；共 5 个抓取快照 + 终态",
+   "evidence": "verifier/goldens.json Q24；verifier/report.json Q24",
+   "auto_check": "Q24"
+  },
+  {
+   "id": "S01",
+   "group": "S",
+   "category": "冒烟/运行稳健性",
+   "criterion": "首次加载后 250ms：console error=0、pageerror=0、失败请求=0，且 window.__game 就绪",
+   "method": "Playwright console/pageerror/requestfailed 监听",
+   "threshold": "错误总数 = 0",
+   "evidence": "verifier/report.json S01",
+   "auto_check": "S01"
+  },
+  {
+   "id": "S02",
+   "group": "S",
+   "category": "冒烟/运行稳健性",
+   "criterion": "零外部网络请求：全部请求同源 127.0.0.1:<临时端口>/ 或 data:/blob:，且请求数 > 0",
+   "method": "Playwright request 事件列表",
+   "threshold": "外部请求 = 0 且 requests ≥ 1",
+   "evidence": "verifier/report.json S02",
+   "auto_check": "S02"
+  },
+  {
+   "id": "S03",
+   "group": "S",
+   "category": "冒烟/运行稳健性",
+   "criterion": "实时运行 600ms：tick∈[12,70]、phase=playing、零错误、截图非空",
+   "method": "真实点击开始 + 等待 + 截图 Pillow 统计",
+   "threshold": "tick 区间成立且 errors=0 且 std>5",
+   "evidence": "verifier/evidence/s03-realtime-1440.png",
+   "auto_check": "S03"
+  },
+  {
+   "id": "S04",
+   "group": "S",
+   "category": "冒烟/运行稳健性",
+   "criterion": "AudioContext/webkitAudioContext 被置为 undefined 时仍可运行：点击开始 + 按键 300ms 后 tick≥3、零错误",
+   "method": "新浏览器上下文注入 init script 删除音频构造器",
+   "threshold": "tick≥3、phase=playing、errors=0",
+   "evidence": "verifier/report.json S04",
+   "auto_check": "S04"
+  },
+  {
+   "id": "S05",
+   "group": "S",
+   "category": "冒烟/运行稳健性",
+   "criterion": "最高分跨刷新持久：清空后跑 600 tick 得 800 分 → 刷新页面仍保留 800 且 #hud-score 归 0",
+   "method": "localStorage 读取 + 页面 reload 后 DOM 检查",
+   "threshold": "sf_highscore='800'、#hud-high='800'、#hud-score='0'",
+   "evidence": "verifier/report.json S05",
+   "auto_check": "S05"
+  },
+  {
+   "id": "S06",
+   "group": "S",
+   "category": "冒烟/运行稳健性",
+   "criterion": "暂停期间实时循环停止：点击暂停后 300ms 内 tick 不变（且 t1>0）",
+   "method": "真实点击开始 → 暂停 → 两次采样 tick",
+   "threshold": "phase=paused 且 t1==t2 且 t1>0",
+   "evidence": "verifier/report.json S06",
+   "auto_check": "S06"
+  }
+ ]
+}
