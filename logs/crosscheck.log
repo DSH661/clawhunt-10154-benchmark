@@ -1,0 +1,16 @@
+$ python build/10154/xcheck.py   (reference js/engine.js vs verifier/oracle.py, 8 scenario groups)
+fresh_standard: OK | tick=1512 phase=playing wave=3 score=0 combo=0 kills=0 enemies=6 bullets=4 ebullets=0 powerups=0
+casual: OK | tick=4227 phase=gameover wave=5 score=400 combo=0 kills=3 enemies=1 bullets=3 ebullets=11 powerups=0
+expert: OK | tick=2378 phase=gameover wave=4 score=500 combo=0 kills=4 enemies=5 bullets=3 ebullets=0 powerups=0
+seed2: OK | tick=2448 phase=gameover wave=4 score=0 combo=0 kills=0 enemies=10 bullets=4 ebullets=0 powerups=0
+keys: OK | tick=250 phase=playing wave=1 score=0 combo=0 kills=0 enemies=6 bullets=3 ebullets=0 powerups=0
+clamp: OK | tick=1000 phase=playing wave=2 score=0 combo=0 kills=0 enemies=7 bullets=5 ebullets=0 powerups=0
+pointer_pause: OK | tick=32 phase=playing wave=1 score=0 combo=0 kills=0 enemies=1 bullets=2 ebullets=0 powerups=0
+reset_keys: OK | tick=15 phase=playing wave=1 score=0 combo=0 kills=0 enemies=0 bullets=1 ebullets=0 powerups=0
+TOTAL DIFFS: 0
+
+$ python build/10154/xcheck_replays.py   (4 sf-replay-v1 replays, all checkpoints + final)
+replay-01: OK | tick=260 phase=playing wave=1 score=100 combo=1 kills=1 hp=3 spread=1 shield=0 snaps=5
+replay-02: OK | tick=360 phase=playing wave=1 score=0 combo=0 kills=0 hp=2 spread=1 shield=0 snaps=4
+replay-03: OK | tick=600 phase=playing wave=1 score=200 combo=0 kills=2 hp=5 spread=1 shield=0 snaps=5
+replay-victory: OK | tick=3077 phase=victory wave=5 score=14200 combo=1 kills=51 hp=5 spread=3 shield=0 snaps=3
