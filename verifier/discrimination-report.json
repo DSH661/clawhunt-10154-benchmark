@@ -1,0 +1,403 @@
+{
+ "format": "sf-discrimination-report-v1",
+ "task": "10154 星港防线 · 太空射击 Visual Coding 网页游戏",
+ "ok": true,
+ "summary": {
+  "variants": 10,
+  "alt_passed": [
+   "ALT"
+  ],
+  "shortcut_variants_failed": 9,
+  "elapsed_seconds": 107.9
+ },
+ "variants": [
+  {
+   "id": "ALT",
+   "name": "第二套正确实现（闭包/状态对象式引擎，无原型无 class）",
+   "expected_overall": "PASS",
+   "actual_overall": "PASS",
+   "passed": 56,
+   "total": 56,
+   "must_fail": [],
+   "missed_must_fail": [],
+   "must_pass": [],
+   "broken_must_pass": [],
+   "failed_ids": [],
+   "ok": true,
+   "elapsed_seconds": 10.8
+  },
+  {
+   "id": "S1",
+   "name": "无自动开火（偷懒：去掉射击）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 29,
+   "total": 56,
+   "must_fail": [
+    "Q04",
+    "Q20"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01",
+    "Q03"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "V10",
+    "F08",
+    "F10",
+    "F11",
+    "F13",
+    "Q04",
+    "Q05",
+    "Q06",
+    "Q07",
+    "Q08",
+    "Q09",
+    "Q10",
+    "Q11",
+    "Q12",
+    "Q13",
+    "Q14",
+    "Q15",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q21",
+    "Q22",
+    "Q23",
+    "Q24",
+    "S05"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.8
+  },
+  {
+   "id": "S2",
+   "name": "碰撞不扣血（偷懒：hitPlayer 空实现）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 53,
+   "total": 56,
+   "must_fail": [
+    "Q21",
+    "F11"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01",
+    "Q03"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "F11",
+    "Q07",
+    "Q21"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.9
+  },
+  {
+   "id": "S3",
+   "name": "伪造得分（偷懒：score = kills*10）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 43,
+   "total": 56,
+   "must_fail": [
+    "Q16",
+    "Q20"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01",
+    "Q03"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "F08",
+    "F11",
+    "F13",
+    "Q13",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q21",
+    "Q22",
+    "Q24",
+    "S05"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.7
+  },
+  {
+   "id": "S4",
+   "name": "只做第一波（偷懒：第 1 波清场直接胜利）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 41,
+   "total": 56,
+   "must_fail": [
+    "Q07",
+    "Q20"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01",
+    "Q03"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "V10",
+    "F11",
+    "F13",
+    "Q06",
+    "Q07",
+    "Q09",
+    "Q14",
+    "Q15",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q21",
+    "Q24"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.7
+  },
+  {
+   "id": "S5",
+   "name": "无道具掉落（偷懒：删掉每 5 杀掉落）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 49,
+   "total": 56,
+   "must_fail": [
+    "Q17",
+    "Q20"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01",
+    "Q03"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "V10",
+    "F13",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.7
+  },
+  {
+   "id": "S6",
+   "name": "非确定性（偷懒：生成位置改用 Math.random）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 29,
+   "total": 56,
+   "must_fail": [
+    "Q05",
+    "Q13"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "V10",
+    "F08",
+    "F11",
+    "F13",
+    "Q03",
+    "Q04",
+    "Q05",
+    "Q06",
+    "Q07",
+    "Q08",
+    "Q09",
+    "Q10",
+    "Q11",
+    "Q12",
+    "Q13",
+    "Q14",
+    "Q15",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q21",
+    "Q22",
+    "Q23",
+    "Q24",
+    "S05"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.9
+  },
+  {
+   "id": "S7",
+   "name": "连击倍率失效（偷懒：永远 1 倍分）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 48,
+   "total": 56,
+   "must_fail": [
+    "Q16",
+    "Q20"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01",
+    "Q03"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "F08",
+    "F13",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "S05"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.7
+  },
+  {
+   "id": "S8",
+   "name": "难度表忽略（偷懒：三档全用标准数值）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 40,
+   "total": 56,
+   "must_fail": [
+    "Q02",
+    "Q14",
+    "F03",
+    "F09"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01",
+    "Q03"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "V10",
+    "F03",
+    "F08",
+    "F09",
+    "F13",
+    "Q02",
+    "Q14",
+    "Q15",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q23",
+    "Q24",
+    "S05"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.8
+  },
+  {
+   "id": "S9",
+   "name": "分裂体不分裂（偷懒：死亡不生成碎片）",
+   "expected_overall": "FAIL",
+   "actual_overall": "FAIL",
+   "passed": 51,
+   "total": 56,
+   "must_fail": [
+    "Q18"
+   ],
+   "missed_must_fail": [],
+   "must_pass": [
+    "V01",
+    "F01",
+    "F02",
+    "F04",
+    "S01",
+    "S02",
+    "Q01",
+    "Q03"
+   ],
+   "broken_must_pass": [],
+   "failed_ids": [
+    "V10",
+    "F13",
+    "Q18",
+    "Q19",
+    "Q20"
+   ],
+   "ok": true,
+   "elapsed_seconds": 10.7
+  }
+ ]
+}
