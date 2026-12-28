@@ -1,0 +1,29 @@
+{
+ "id": "S1",
+ "name": "无自动开火（偷懒：去掉射击）",
+ "description": "引擎不再发射子弹：所有波次无法击杀 Boss，通关回放失败。",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "Q04",
+  "Q20"
+ ],
+ "must_pass": [
+  "V01",
+  "F01",
+  "F02",
+  "F04",
+  "S01",
+  "S02",
+  "Q01",
+  "Q03"
+ ],
+ "patches": [
+  {
+   "file": "js/engine.js",
+   "find": "    if (this.tick % d.fireInterval === 0) {",
+   "replace": "    if (false && this.tick % d.fireInterval === 0) {"
+  }
+ ],
+ "files": {},
+ "delete": []
+}
