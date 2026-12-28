@@ -1,0 +1,104 @@
+$ cd solution/reference && node --test tests/engine.test.js
+node v22.23.2
+TAP version 13
+# Subtest: reset puts the engine in ready phase with the default player state
+ok 1 - reset puts the engine in ready phase with the default player state
+  ---
+  duration_ms: 1.3795
+  type: 'test'
+  ...
+# Subtest: difficulty affects hp, enemy speed and fire interval
+ok 2 - difficulty affects hp, enemy speed and fire interval
+  ---
+  duration_ms: 0.157
+  type: 'test'
+  ...
+# Subtest: step() does nothing in ready phase
+ok 3 - step() does nothing in ready phase
+  ---
+  duration_ms: 0.1576
+  type: 'test'
+  ...
+# Subtest: start begins wave 1 and auto-fire produces the first bullet at tick 12
+ok 4 - start begins wave 1 and auto-fire produces the first bullet at tick 12
+  ---
+  duration_ms: 0.5203
+  type: 'test'
+  ...
+# Subtest: keyboard movement moves 5 px per tick and clamps to the field
+ok 5 - keyboard movement moves 5 px per tick and clamps to the field
+  ---
+  duration_ms: 2.1221
+  type: 'test'
+  ...
+# Subtest: pointer() moves the player to the logical position and clamps
+ok 6 - pointer() moves the player to the logical position and clamps
+  ---
+  duration_ms: 0.126
+  type: 'test'
+  ...
+# Subtest: KeyP pauses and resumes; step() is a no-op while paused
+ok 7 - KeyP pauses and resumes; step() is a no-op while paused
+  ---
+  duration_ms: 0.1517
+  type: 'test'
+  ...
+# Subtest: KeyR restarts the run from tick 0
+ok 8 - KeyR restarts the run from tick 0
+  ---
+  duration_ms: 0.4745
+  type: 'test'
+  ...
+# Subtest: same seed and inputs are fully deterministic; different seeds diverge
+ok 9 - same seed and inputs are fully deterministic; different seeds diverge
+  ---
+  duration_ms: 8.5908
+  type: 'test'
+  ...
+# Subtest: idle standard run reaches gameover at tick 3315
+ok 10 - idle standard run reaches gameover at tick 3315
+  ---
+  duration_ms: 8.7758
+  type: 'test'
+  ...
+# Subtest: replay-01 fixture reproduces score 100 at tick 260
+ok 11 - replay-01 fixture reproduces score 100 at tick 260
+  ---
+  duration_ms: 1.4444
+  type: 'test'
+  ...
+# Subtest: victory replay fixture clears all 5 waves (scripted keyboard only)
+ok 12 - victory replay fixture clears all 5 waves (scripted keyboard only)
+  ---
+  duration_ms: 16.0722
+  type: 'test'
+  ...
+# Subtest: spread powerup upgrades the bullet pattern (3 bullets at level 2)
+ok 13 - spread powerup upgrades the bullet pattern (3 bullets at level 2)
+  ---
+  duration_ms: 0.2351
+  type: 'test'
+  ...
+# Subtest: splitter death spawns two shards
+ok 14 - splitter death spawns two shards
+  ---
+  duration_ms: 0.2247
+  type: 'test'
+  ...
+# Subtest: snapshot is JSON-serialisable and stable across repeated calls
+ok 15 - snapshot is JSON-serialisable and stable across repeated calls
+  ---
+  duration_ms: 0.4053
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 134.1388
+
+[exit 0]
