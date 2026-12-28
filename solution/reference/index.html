@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>星港防线 · Starport Defense</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <h1 id="game-title">星港防线</h1>
+      <div id="hud" aria-label="游戏状态">
+        <div class="hud-item"><span class="hud-label">得分</span><span id="hud-score" class="hud-value">0</span></div>
+        <div class="hud-item"><span class="hud-label">生命</span><span id="hud-hp" class="hud-value">3</span></div>
+        <div class="hud-item"><span class="hud-label">波次</span><span id="hud-wave" class="hud-value">0/5</span></div>
+        <div class="hud-item"><span class="hud-label">连击</span><span id="hud-combo" class="hud-value">0</span></div>
+        <div class="hud-item"><span class="hud-label">最高分</span><span id="hud-high" class="hud-value">0</span></div>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="game-canvas" width="960" height="540" aria-label="星港防线游戏画布"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="overlay-title">星港防线</h2>
+        <p id="overlay-text">守住星港：击退 5 波敌袭并击败舰队旗舰。</p>
+        <div id="overlay-actions">
+          <label for="difficulty-select" class="select-label">难度</label>
+          <select id="difficulty-select" aria-label="难度选择">
+            <option value="casual">休闲</option>
+            <option value="standard" selected>标准</option>
+            <option value="expert">专家</option>
+          </select>
+          <button id="btn-start" type="button">开始游戏</button>
+        </div>
+      </div>
+    </main>
+
+    <footer id="controls">
+      <span class="hint">移动：方向键 / WASD</span>
+      <span class="hint">暂停：P</span>
+      <span class="hint">重开：R</span>
+      <span class="hint">触控 / 指针：在画布上滑动</span>
+      <span class="spacer"></span>
+      <button id="btn-pause" type="button">暂停</button>
+      <button id="btn-restart" type="button">重新开始</button>
+    </footer>
+  </div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
