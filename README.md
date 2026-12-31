@@ -8,6 +8,8 @@ ClawHunt 订单 **#10154** 的交付题包：题号 **#01227**（`[客户代发]
 三轮委托演进（核心玩法 → 敌机/Boss/道具/连击/难度/音效 → 固定种子确定性模拟、`window.__game` 接口、脚本化输入回放、指针/触控、最高分持久化）。
 零第三方依赖、零构建步骤、离线可运行。
 
+> **V2 修订（rework）**：在授权隔离沙箱中完成一次**真实独立模型试做**（新会话 `ses_d33683313ffewKClVsDbBoVbGs`，`opencode-go/deepseek-v4.1-flash#max`，51 消息 / 77 次工具调用，tokens 实测 input 74,603 / output 51,625）；模型离场后官方判分器判分 **54/56 FAIL**（11.4 s；失败项 V05, F09 如实保留）。完整原始过程/反作弊扫描见 `trial/model-trial/`、`audit/ANTI_CHEAT.md`、`records/`。
+
 ## 1. 包结构与四部分
 
 ```
@@ -98,3 +100,10 @@ cd solution\reference
 - 音效由 WebAudio 合成（`verifier` 以 `--mute-audio` 运行，S04 验证 `AudioContext` 不可用时零报错降级）；未做人耳听感验证。
 - 通关回放由确定性贪心机器人经 Python oracle 搜索得到并固化（非外部 LLM）；参考成品为原创合成作品，无真实数据/PII/凭证/第三方素材。
 - 完整规格以 `task/docs/GAME_SPEC.md` 为准；本 README 的数字均可在 `logs/` 与 `verifier/report.json` 中复核。
+
+
+## V2 修订（rework）— 真实独立模型试做
+
+- `trial/model-trial/`：独立模型试做完整证据（README、prompt.txt、transcript.json sha256 `16099281ccf56420de8c8d2630c238841c1a60b58b158fb1b693da3c9e709b6e`、process.md、session-meta.json、changed-files.json、diff.patch、workspace-final.sha256、verifier-report.json、safety-scan.json、scan_transcript.py）。
+- 结果：**54/56 FAIL**（官方 verifier/run_verifier.py（Python oracle + 真实无头 Chrome 黑盒，56 项：V12/F14/Q24/S6），11.4 s）；失败记录：V05（HUD/标题文本对比度检测 #game-title 为 null）与 F09（难度选择检查中 `window.__game.pause` 未实现导致异常）。
+- 反作弊：`audit/ANTI_CHEAT.md`（沙箱外路径 0 / 禁用路径 0 / 联网 0 / 非允许依赖 0，frozen_ok=True）；`records/` 记录 token 实测与时间戳；`logs/model-trial.log` 为原始判分输出。
