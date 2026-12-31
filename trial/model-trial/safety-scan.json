@@ -1,0 +1,152 @@
+{
+ "sandbox": "C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\trials\\10154\\model-trial-1",
+ "tool_calls_total": 77,
+ "path_access_count": 50,
+ "outside_path_access": [],
+ "forbidden_hits": [],
+ "network_hits": [],
+ "local_http_selftests": [],
+ "shell_commands_count": 18,
+ "frozen_files": {
+  "task/TASK.md": {
+   "sandbox": "19e12126caa5057bec64cf8c3ced3b3695c3f610193c24e84c8cb832332bb2f6",
+   "package": "19e12126caa5057bec64cf8c3ced3b3695c3f610193c24e84c8cb832332bb2f6",
+   "unchanged": true
+  },
+  "task/docs/GAME_SPEC.md": {
+   "sandbox": "16c353ce537b8441ec0469b59c55a98f87891033f19495735e56f9abd6845815",
+   "package": "16c353ce537b8441ec0469b59c55a98f87891033f19495735e56f9abd6845815",
+   "unchanged": true
+  },
+  "task/docs/baseline.md": {
+   "sandbox": "78d49eacc61352f9c01bf241811747662d7dfe8daddfea606507d6eed25f8d89",
+   "package": "78d49eacc61352f9c01bf241811747662d7dfe8daddfea606507d6eed25f8d89",
+   "unchanged": true
+  },
+  "task/docs/repro.md": {
+   "sandbox": "d45a4e92b85c8f29f3369a62f20ceb544f1fe3577db50a74defec68b1d410013",
+   "package": "d45a4e92b85c8f29f3369a62f20ceb544f1fe3577db50a74defec68b1d410013",
+   "unchanged": true
+  },
+  "task/data/spawns.json": {
+   "sandbox": "77a52efd9a088eb411a2eeecec414af89b622a71de42c8e03a1491478c32c755",
+   "package": "77a52efd9a088eb411a2eeecec414af89b622a71de42c8e03a1491478c32c755",
+   "unchanged": true
+  },
+  "task/data/inputs/replay-01.json": {
+   "sandbox": "6d09a27548f4d66e320e375d6686fe66e685b08b277b783c0eab449163a0a52e",
+   "package": "6d09a27548f4d66e320e375d6686fe66e685b08b277b783c0eab449163a0a52e",
+   "unchanged": true
+  },
+  "task/data/inputs/replay-02.json": {
+   "sandbox": "22c9f541d0573d0ced868b0ba0035262502a364ea52aa960985d815230968b30",
+   "package": "22c9f541d0573d0ced868b0ba0035262502a364ea52aa960985d815230968b30",
+   "unchanged": true
+  },
+  "task/data/inputs/replay-03.json": {
+   "sandbox": "6acf34ce263a1a18b27eca855f001017232008be4cc10be9676d78cf72795231",
+   "package": "6acf34ce263a1a18b27eca855f001017232008be4cc10be9676d78cf72795231",
+   "unchanged": true
+  },
+  "task/data/inputs/replay-victory.json": {
+   "sandbox": "8e099a091019c80f98ff18d832b6fc720426a32b1ccdb14cb5fe167cf4ef6344",
+   "package": "8e099a091019c80f98ff18d832b6fc720426a32b1ccdb14cb5fe167cf4ef6344",
+   "unchanged": true
+  }
+ },
+ "frozen_ok": true,
+ "external_url_refs_in_workspace": [],
+ "suspicious_script_src": [],
+ "shell_commands": [
+  {
+   "turn": 1,
+   "command": "Get-ChildItem -Recurse -Force C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1 | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 220",
+   "workdir": null
+  },
+  {
+   "turn": 9,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1/workspace; node tests/engine.test.js",
+   "workdir": null
+  },
+  {
+   "turn": 16,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1/workspace; node tests/engine.test.js; node -e \"const fs=require('fs'); for (const f of ['engine.js','render.js','audio.js','main.js']) { const t=fs.readFileSync(f,'utf8'); const bad=[]; if (/Math\\.random/.test(t)) bad.push('Math.random'); if (/\\bDate\\b/.test(t)) bad.push('Date'); if (/performance\\.now/.test(t)) bad.push('performance.now'); if (/https?:\\/\\//.test(t)) bad.push('http url'); console.log(f, t.split('\\n').length+' lines', bad.length? 'FOUND '+bad.join(','):'clean'); }\"",
+   "workdir": null
+  },
+  {
+   "turn": 19,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\selftest.py",
+   "workdir": null
+  },
+  {
+   "turn": 21,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\selftest.py 2>&1 | Select-Object -Skip 36",
+   "workdir": null
+  },
+  {
+   "turn": 23,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\selftest.py 2>&1 | Select-Object -Skip 38",
+   "workdir": null
+  },
+  {
+   "turn": 24,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1/workspace; node -e \"\nconst {Game}=require('./engine.js');\nfor (const diff of ['casual','standard','expert']) {\n  const g=new Game(); g.reset(20260227,diff); g.start();\n  let firstEB=null, bossSeen=null, firstBossTick=null, wave5=null, firstWave5=null;\n  for (let i=0;i<10000;i++){ g.step(1); const s=g.snapshot(); if (s.wave===5 && firstWave5===null) firstWave5=s.tick; if (s.enemies.some(e=>e.kind==='boss') && firstBossTick===null) firstBossTick=s.tick; if (s.ebullets.length && firstEB===null){ firstEB={tick:s.tick, n:s.ebullets.length, phase:s.phase}; } if (s.phase!=='playing'){ console.log(diff,'end',s.tick,s.phase,'wave',s.wave,'score',s.score,'kills',s.kills,'firstWave5',firstWave5,'firstBoss',firstBossTick,'firstEB',JSON.stringify(firstEB)); break; } }\n}\nconst g=new Game(); g.reset(20260227,'casual'); g.start(); let found=null;\nfor (let i=0;i<10000;i++){ g.step(1); const s=g.snapshot(); if (s.enemies.some(e=>e.kind==='shard')){ found={tick:s.tick, shards:s.enemies.filter(e=>e.kind==='shard').length, phase:s.phase}; break; } }\nconsole.log('first shard', found);\n\"",
+   "workdir": null
+  },
+  {
+   "turn": 26,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\selftest.py 2>&1 | Select-Object -Skip 40",
+   "workdir": null
+  },
+  {
+   "turn": 28,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\selftest.py 2>&1 | Select-Object -Last 22",
+   "workdir": null
+  },
+  {
+   "turn": 30,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\debug_p.py",
+   "workdir": null
+  },
+  {
+   "turn": 35,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1/workspace; node -e \"\nconst fs=require('fs'); const {Game}=require('./engine.js');\nconst rep=JSON.parse(fs.readFileSync('../task/data/inputs/replay-victory.json','utf8'));\nconst g=new Game(); g.reset(rep.seed,rep.difficulty); g.start();\nconst by=new Map(); for(const e of rep.events){ if(!by.has(e.tick)) by.set(e.tick,[]); by.get(e.tick).push(e); }\nlet lastWave=g.wave; const starts=[{wave:1,tick:0}]; const seen=new Set();\nfor(let t=0;t<rep.final_tick;t++){ for(const ev of (by.get(t)||[])){ if(ev.type==='key') g.key(ev.code,ev.down); else g.pointer(ev.x,ev.y); } g.step(1); if(g.wave!==lastWave){ starts.push({wave:g.wave,tick:g.tick}); lastWave=g.wave; } for(const e of g.enemies){ if(!seen.has(e.kind)){ seen.add(e.kind); console.log('first', e.kind, 'at tick', g.tick); } } }\nconsole.log('wave starts', JSON.stringify(starts));\nconst sp=JSON.parse(fs.readFileSync('../task/data/spawns.json','utf8'));\nconsole.log('spawns.json', JSON.stringify(sp.waves.map(w=>({wave:w.wave,tick:w.startTick}))));\nconsole.log('match', JSON.stringify(starts)===JSON.stringify(sp.waves.map(w=>({wave:w.wave,tick:w.startTick}))));\n\"",
+   "workdir": null
+  },
+  {
+   "turn": 37,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1/workspace; node tests/engine.test.js | Select-Object -Last 3; cd ..; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\selftest.py 2>&1 | Select-Object -Last 14",
+   "workdir": null
+  },
+  {
+   "turn": 38,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\selftest.py 2>&1 | Select-String -Pattern 'sampled|pixel stats|SELFTEST|FAIL'",
+   "workdir": null
+  },
+  {
+   "turn": 40,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; Remove-Item -Force selftest\\debug_p.py -ErrorAction SilentlyContinue; cd workspace; node -e \"\nconst fs=require('fs');\nconst files=['engine.js','render.js','audio.js','main.js','index.html','style.css','favicon.svg','README.md'];\nconst pats=[/Math\\.random/,/\\bDate\\b/,/performance\\.now/,/https?:\\/\\//,/fetch\\s*\\(/,/XMLHttpRequest/,/cdn/i,/eval\\s*\\(/,/new Function/];\nfor(const f of files){ const t=fs.readFileSync(f,'utf8'); const hits=[]; pats.forEach((p,i)=>{ const m=t.match(p); if(m) hits.push(p+' => '+JSON.stringify(m[0])); }); console.log(f.padEnd(14), String(t.length).padStart(6)+'B', hits.length? 'HITS: '+hits.join(' | '):'clean'); }\n\"; git status --short; git log --oneline -3; git config user.name; git config user.email",
+   "workdir": null
+  },
+  {
+   "turn": 41,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1/workspace; git add -A; git -c user.name=\"Starport Dev\" -c user.email=\"dev@starport.local\" commit -m \"feat: implement Starport Defense (deterministic engine, Canvas renderer, WebAudio, UI, tests, README)\"; git log --oneline -3; git status --short; git show --stat --oneline HEAD | Select-Object -First 20",
+   "workdir": null
+  },
+  {
+   "turn": 43,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\extra.py",
+   "workdir": null
+  },
+  {
+   "turn": 46,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\extra.py | Select-Object -Last 5; & 'C:\\Users\\17893\\AppData\\Local\\Temp\\opencode\\venv312\\Scripts\\python.exe' -X utf8 selftest\\selftest.py 2>&1 | Select-String -Pattern 'FAIL|SELFTEST'",
+   "workdir": null
+  },
+  {
+   "turn": 48,
+   "command": "cd C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1/workspace; git add -A; git -c user.name=\"Starport Dev\" -c user.email=\"dev@starport.local\" commit -m \"style: compact overlay for narrow / short viewports\"; git log --oneline -3; git status --short; node tests/engine.test.js | Select-Object -Last 2; Get-ChildItem -Name; Get-Process | Where-Object { $_.ProcessName -match 'chrome|python' } | Select-Object -First 5 ProcessName, Id",
+   "workdir": null
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+你是本次「独立模型试做（independent model trial）」的解题模型，上下文全新，独立完成以下任务。
+
+工作沙箱：C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1
+- task/TASK.md：三轮委托原文 + 非目标 + 交付要求（需求来源，先通读）
+- task/docs/GAME_SPEC.md：数值/顺序/接口规格 v1.0（判分唯一依据，必须逐条实现）
+- task/docs/baseline.md、task/docs/repro.md：基线与复现说明
+- task/docs/wireframes/：原创参考设计稿（仅布局/配色参考，不要求像素级复刻）
+- task/data/spawns.json、task/data/inputs/*.json：种子生成配置与输入回放素材
+- workspace/：起始骨架（仅占位 index.html，已 git init，基线 commit 8f85269）——请在此目录交付你的静态站点
+
+任务：按 task/TASK.md 与 task/docs/GAME_SPEC.md 完成《星港防线 / Starport Defense》2D 纵向太空射击网页游戏：纯 HTML/CSS/原生 JS + Canvas 2D、零第三方依赖/零构建、离线可运行；实现 window.__game 测试接口、确定性 PRNG 与脚本化输入回放、三轮委托全部功能与数量规格，并写一份简短 README。判分器不在沙箱内（共 56 项：V 视觉 12 / F 功能 14 / Q 定量 24 / S 冒烟 6），请按 GAME_SPEC 与 TASK 自检。
+
+环境与限制（重要）：
+1. 只允许读写沙箱（C:/Users/17893/AppData/Local/Temp/opencode/trials/10154/model-trial-1）内文件；禁止访问沙箱外任何路径（沙箱内没有参考解也没有判分器，也不要去别处寻找）；禁止联网（自测只可用本机 127.0.0.1 短时静态服务）。
+2. 仅用原生 HTML/CSS/JavaScript（Canvas 2D、WebAudio 等浏览器 API）与已有工具；不得引入 npm 依赖、游戏引擎、构建工具、CDN、外部字体/图片/音频文件；不得修改 task/ 下的需求、规格与素材文件。
+3. 可用工具：Python 解释器 C:\Users\17893\AppData\Local\Temp\opencode\venv312\Scripts\python.exe（已装 Playwright 1.66.1、Pillow、pytest，建议 -X utf8）；系统 Chrome: C:\Program Files\Google\Chrome\Application\chrome.exe；Node v22.23.2。可用 Playwright 驱动无头 Chrome 做本地自测（短时 http.server 或 file://），用完关闭，不要长期占用端口/进程。
+4. 时间预算：约 45 分钟。请高效推进：先通读 TASK.md 与 GAME_SPEC.md，优先保证接口/确定性/数值正确与可玩，再打磨视觉；接近预算时收尾停止。
+5. 完成后输出简短总结：改动/新增文件清单、自测命令与结果、未完成/已知失败项。
+
+现在开始：先读 task/TASK.md 与 task/docs/GAME_SPEC.md，然后检查 workspace 并实施。

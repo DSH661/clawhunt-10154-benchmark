@@ -1,0 +1,23 @@
+{
+ "baseline": "task/starter (index.html)",
+ "added": [
+  "README.md",
+  "audio.js",
+  "engine.js",
+  "favicon.svg",
+  "main.js",
+  "render.js",
+  "style.css",
+  "tests/engine.test.js"
+ ],
+ "modified": [
+  "index.html"
+ ],
+ "removed": [],
+ "counts": {
+  "added": 8,
+  "modified": 1,
+  "removed": 0,
+  "total_files_final": 9
+ }
+}

@@ -1,0 +1,2559 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..57b9969
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,82 @@
++# 星港防线 / Starport Defense
++
++2D 纵向太空射击网页游戏：纯 HTML / CSS / 原生 JavaScript + Canvas 2D，零第三方依赖、零构建、零外部请求，可离线运行。
++完整实现 `task/docs/GAME_SPEC.md` v1.0（固定 1/60 s 步长、种子确定性 PRNG、`window.__game` 测试接口与脚本化输入回放）。
++
++## 启动
++
++```powershell
++# 方式 A：直接双击 index.html（file:// 可运行）
++# 方式 B：任意静态服务器
++python -m http.server 8080     # 然后打开 http://127.0.0.1:8080/
++```
++
++## 操作
++
++| 操作 | 说明 |
++|---|---|
++| 方向键 / WASD | 移动（每 tick 每轴 5 px，斜向不归一化） |
++| 鼠标 / 触控按住拖动 | 玩家跟随指针（按画布显示矩形线性映射到 960×540 逻辑坐标） |
++| P | 暂停 / 继续（仅 playing ↔ paused） |
++| R | 任意状态立即按当前种子/难度重开 |
++| Enter / Space | `ready` 开始；`gameover` / `victory` 再来一局 |
++| 页面按钮 | 「开始游戏 / 再来一局」「暂停 / 继续」「重新开始」；难度下拉（休闲 / 标准 / 专家） |
++
++自动开火：`tick % fireInterval == 0` 时发射；`S` 散射升级（1 → 3 → 5 发，最高 3 级），`D` 护盾（抵挡一次伤害）。
++
++## 规则摘要
++
++- **状态机**：`ready → playing ↔ paused`，`playing → gameover`（生命归零）或 `victory`（第 5 波清场）。
++- **难度**：休闲（生命 5 / 敌速 0.85 / 弹速 0.85 / 开火间隔 10）、标准（3 / 1.00 / 1.00 / 12）、专家（2 / 1.25 / 1.25 / 14）。
++- **波次**：第 1–4 波敌机数量 6 / 8 / 10 / 12，每 30 tick（0.5 s）入场一只，清场 60 tick 后进入下一波；第 5 波为旗舰 Boss（60 生命，悬停上方左右巡航，每 40 tick 三向弹幕）+ 2 架飞镖，全部清除即胜利。
++- **敌机**：飞镖（直线）、编织者（蛇形摆动）、分裂体（死亡分裂为 2 枚向两侧飞散的小碎片）、碎片、旗舰。
++- **连击与倍率**：击杀累计连击，`mult = 1 + min(3, floor((combo - 1) / 4))`（最高 ×4），180 tick 无新击杀断连；敌机逃脱也断连。
++- **道具**：每累计击杀 5 只掉落——散射未满掉散射，否则无护盾掉护盾，否则不掉。
++- **受伤**：受击后 90 tick 无敌；有护盾时消耗护盾改为 60 tick 无敌且不掉血。
++- **最高分**：`localStorage["sf_highscore"]`，超过历史最高立即写入，刷新后保留并显示于 `#hud-high`。
++- **音效**：WebAudio 即时合成（无音频文件）；`AudioContext` 不可用时静默降级、不报错。
++
++## 文件结构
++
++| 文件 | 职责 |
++|---|---|
++| `index.html` | 页面骨架：HUD、画布、遮罩、控制栏、难度下拉与按钮（全部规格 DOM 标识） |
++| `style.css` | 深空主题、响应式 16:9 舞台、HUD / 遮罩 / 按钮样式（标签对比度 > 12:1） |
++| `engine.js` | 纯确定性模拟引擎（无 DOM / 无计时器）：PRNG、波次、Boss、碰撞、连击、道具、快照 |
++| `render.js` | Canvas 2D 表现层：星云/行星背景、三层视差星空、飞船/敌机/Boss 血条/子弹/道具、粒子爆炸与受击闪屏 |
++| `audio.js` | WebAudio 合成音效（带节流与异常保护） |
++| `main.js` | 页面控制器：唯一引擎实例、`window.__game`、HUD/遮罩同步、键鼠/触控输入、rAF 累加器主循环、最高分存储、响应式布局 |
++| `favicon.svg` | 同源站点图标 |
++| `tests/engine.test.js` | Node 自测（无需浏览器） |
++
++## 确定性模拟与测试接口
++
++- 固定步长 `DT = 1/60 s`；真实页面由 `requestAnimationFrame` 累加器调用 `engine.step(1)`；模拟不使用系统时间或非种子随机源。
++- PRNG 为规格 §2.1 的 mulberry32 变体（`Math.imul` + 32 位无符号状态 `rngState`），`reset` 时 `rngState = seed >>> 0`。
++- 快照中坐标按 `floor(v * 1000 + 0.5) / 1000` 取 3 位小数；字段与顺序严格对应规格 §7.1。
++
++```js
++__game.reset(20260227, 'standard');   // → ready 快照
++__game.start();                       // → true（仅 ready 有效）
++__game.key('ArrowLeft', true);        // 移动键写入按键表；KeyP / KeyR / Enter / Space 为边沿触发
++__game.pointer(300.5, 420.25);        // 仅 playing 生效，自动钳制到场地
++__game.step(300);                     // 同步推进 n tick（非 playing 不改变状态），页面 HUD/画布立即同步
++__game.snapshot();                    // 返回 §7.1 完整状态快照
++```
++
++脚本化输入回放（`sf-replay-v1`）：`reset(seed, difficulty); start();` 后对 `t = 0..final_tick-1` 先按列表顺序注入 `tick == t` 的事件再 `step(1)`。
++
++## 自测
++
++```powershell
++cd workspace
++node tests/engine.test.js
++```
++
++覆盖：初始快照、三档难度首发子弹 tick、移动/钳制/指针、暂停/重开/Enter 语义、种子 20260227 波次配置与 `spawns.json` 对照、
++三档挂机结局（标准 3315 / 休闲 4227 / 专家 2378 tick 游戏结束）、`replay-01` / `replay-03` 终局、`replay-victory` 通关
++（`tick=3077, phase=victory, wave=5, score=14200, kills=51, spread=3` 及 600/1800 tick 检查点）、快照字段集合与确定性。
++
++浏览器黑盒自测（Playwright + 本机无头 Chrome，沙箱根目录 `selftest/selftest.py`）另外验证：两种视口无溢出、16:9 画布、HUD 对比度、
++像素统计（整帧亮度占比 / 颜色数、玩家 / 五类敌机 / 子弹 / Boss 敌弹 / 道具局部亮像素）、真实键鼠 / 按钮 / 下拉 / rAF 主循环、
++遮罩文案、最高分跨刷新持久化、无音频降级与 `file://` 离线加载；共 71 项全部通过。
+diff --git a/audio.js b/audio.js
+new file mode 100644
+index 0000000..8d5e38d
+--- /dev/null
++++ b/audio.js
+@@ -0,0 +1,146 @@
++/* 星港防线 / Starport Defense — WebAudio synthesized sound effects (no audio files; safe no-op without audio) */
++(function (root) {
++  'use strict';
++
++  function create() {
++    var ctx = null;
++    var master = null;
++    var failed = false;
++    var lastPlay = {};
++
++    function unlock() {
++      if (failed) return;
++      try {
++        if (!ctx) {
++          var AC = root.AudioContext || root.webkitAudioContext;
++          if (!AC) { failed = true; return; }
++          ctx = new AC();
++          master = ctx.createGain();
++          master.gain.value = 0.24;
++          master.connect(ctx.destination);
++        }
++        if (ctx.state === 'suspended' && ctx.resume) {
++          var p = ctx.resume();
++          if (p && typeof p.catch === 'function') p.catch(function () {});
++        }
++      } catch (e) {
++        failed = true;
++        ctx = null;
++      }
++    }
++
++    function tone(freq, endFreq, dur, type, vol, delay) {
++      if (!ctx || failed) return;
++      try {
++        var t0 = ctx.currentTime + (delay || 0);
++        var osc = ctx.createOscillator();
++        var g = ctx.createGain();
++        osc.type = type || 'square';
++        osc.frequency.setValueAtTime(Math.max(20, freq), t0);
++        if (endFreq && endFreq !== freq) {
++          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
++        }
++        g.gain.setValueAtTime(0.0001, t0);
++        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.01);
++        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
++        osc.connect(g);
++        g.connect(master);
++        osc.start(t0);
++        osc.stop(t0 + dur + 0.04);
++      } catch (e) { /* audio must never break the game */ }
++    }
++
++    function now() {
++      try { return ctx.currentTime * 1000; } catch (e) { return 0; }
++    }
++
++    var GAPS = {
++      shoot: 110, hit: 50, kill: 40, shardKill: 45, crash: 80, hurt: 180, shield: 180,
++      pickup: 70, bossfire: 140, wave: 250, boss: 300, gameover: 400, victory: 400
++    };
++
++    function play(name, detail) {
++      if (!ctx || failed) return;
++      var key = name;
++      if (name === 'kill' && detail) {
++        if (detail.boss) key = 'boss';
++        else if (detail.kind === 'shard') key = 'shardKill';
++      }
++      var t = now();
++      var gap = GAPS[key] || 60;
++      if (lastPlay[key] !== undefined && t - lastPlay[key] < gap) return;
++      lastPlay[key] = t;
++      try {
++        switch (key) {
++          case 'shoot':
++            tone(920, 480, 0.055, 'square', 0.045);
++            break;
++          case 'hit':
++            tone(340, 200, 0.04, 'square', 0.055);
++            break;
++          case 'kill':
++            tone(240, 70, 0.15, 'triangle', 0.22);
++            tone(150, 50, 0.19, 'sawtooth', 0.08);
++            break;
++          case 'shardKill':
++            tone(420, 140, 0.09, 'triangle', 0.16);
++            break;
++          case 'boss':
++            tone(160, 40, 0.5, 'sawtooth', 0.26);
++            tone(90, 30, 0.6, 'triangle', 0.24, 0.05);
++            tone(520, 1040, 0.25, 'sine', 0.14, 0.02);
++            break;
++          case 'bossfire':
++            tone(170, 100, 0.16, 'sawtooth', 0.12);
++            break;
++          case 'crash':
++            tone(190, 55, 0.22, 'sawtooth', 0.2);
++            break;
++          case 'hurt':
++            tone(330, 70, 0.32, 'sawtooth', 0.26);
++            break;
++          case 'shield':
++            tone(620, 1020, 0.2, 'sine', 0.22);
++            break;
++          case 'pickup':
++            tone(540, 1080, 0.14, 'triangle', 0.22);
++            tone(1080, 1620, 0.13, 'sine', 0.12, 0.07);
++            break;
++          case 'wave':
++            tone(440, 660, 0.14, 'triangle', 0.14);
++            tone(660, 880, 0.16, 'triangle', 0.11, 0.1);
++            break;
++          case 'gameover':
++            tone(330, 110, 0.5, 'sawtooth', 0.2);
++            tone(165, 55, 0.62, 'triangle', 0.2, 0.06);
++            break;
++          case 'victory':
++            tone(523, 784, 0.18, 'triangle', 0.2);
++            tone(659, 988, 0.2, 'triangle', 0.18, 0.12);
++            tone(784, 1175, 0.32, 'sine', 0.18, 0.24);
++            break;
++          default:
++            break;
++        }
++      } catch (e) { /* ignore */ }
++    }
++
++    function suspend() {
++      try { if (ctx && ctx.state === 'running' && ctx.suspend) { var p = ctx.suspend(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
++    }
++
++    function resume() {
++      try { if (ctx && ctx.state === 'suspended' && ctx.resume) { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
++    }
++
++    return {
++      unlock: unlock,
++      play: play,
++      suspend: suspend,
++      resume: resume,
++      isAvailable: function () { return !!ctx && !failed; }
++    };
++  }
++
++  root.SFAudio = { create: create };
++})(window);
+diff --git a/engine.js b/engine.js
+new file mode 100644
+index 0000000..8cdb4d9
+--- /dev/null
++++ b/engine.js
+@@ -0,0 +1,560 @@
++/* 星港防线 / Starport Defense — deterministic simulation engine (no DOM, no timers, no nondeterministic sources) */
++(function (root) {
++  'use strict';
++
++  var DT = 1 / 60;
++  var FIELD_W = 960;
++  var FIELD_H = 540;
++  var PLAYER_R = 14;
++  var PLAYER_MIN_X = 14, PLAYER_MAX_X = 946, PLAYER_MIN_Y = 14, PLAYER_MAX_Y = 526;
++
++  var DIFFS = {
++    casual:   { key: 'casual',   label: '休闲', playerHp: 5, enemySpeed: 0.85, bulletSpeed: 0.85, fireInterval: 10 },
++    standard: { key: 'standard', label: '标准', playerHp: 3, enemySpeed: 1.00, bulletSpeed: 1.00, fireInterval: 12 },
++    expert:   { key: 'expert',   label: '专家', playerHp: 2, enemySpeed: 1.25, bulletSpeed: 1.25, fireInterval: 14 }
++  };
++  var DIFF_ORDER = ['casual', 'standard', 'expert'];
++
++  var ENEMY_STATS = {
++    dart:     { hp: 2,  r: 16, vy: 1.6, score: 100 },
++    weaver:   { hp: 3,  r: 18, vy: 1.4, score: 150 },
++    splitter: { hp: 4,  r: 20, vy: 1.2, score: 200 },
++    shard:    { hp: 1,  r: 10, vy: 2.0, score: 50 },
++    boss:     { hp: 60, r: 56, vy: 1.0, score: 2000 }
++  };
++
++  var WAVE_KINDS = {
++    1: ['dart'],
++    2: ['dart', 'weaver'],
++    3: ['dart', 'weaver', 'splitter'],
++    4: ['dart', 'weaver', 'splitter']
++  };
++  var WAVE_COUNTS = { 1: 6, 2: 8, 3: 10, 4: 12, 5: 3 };
++  var TOTAL_WAVES = 5;
++
++  var SPREAD_BULLETS = {
++    1: [[0, -10]],
++    2: [[0, -10], [-2.2, -9.6], [2.2, -9.6]],
++    3: [[0, -10.5], [-1.8, -10.2], [1.8, -10.2], [-3.6, -9.0], [3.6, -9.0]]
++  };
++
++  var MOVE_CODES = {
++    ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1,
++    KeyA: 1, KeyD: 1, KeyW: 1, KeyS: 1
++  };
++
++  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
++
++  /* Triangular wave in [-1, 1]. */
++  function triWave(p) {
++    var f = p - Math.floor(p);
++    return 4 * Math.abs(f - 0.5) - 1;
++  }
++
++  /* Spec rounding: floor(v * 1000 + 0.5) / 1000 */
++  function round3(v) {
++    return Math.floor(v * 1000 + 0.5) / 1000;
++  }
++
++  function Game(seed, difficulty) {
++    this.onEvent = null;
++    this.reset(seed === undefined ? 20260227 : seed, difficulty === undefined ? 'standard' : difficulty);
++  }
++
++  Game.prototype._emit = function (ev) {
++    if (this.onEvent) {
++      try { this.onEvent(ev); } catch (e) { /* presentation listeners must never break the simulation */ }
++    }
++  };
++
++  /* ---------- PRNG: mulberry32 variant, 32-bit unsigned state ---------- */
++  Game.prototype.nextRand = function () {
++    var s = (this.rngState + 0x6D2B79F5) >>> 0;
++    this.rngState = s;
++    var t = (s ^ (s >>> 15)) >>> 0;
++    t = Math.imul(t, s | 1) >>> 0;
++    t = (t + Math.imul(t ^ (t >>> 7), t | 61)) >>> 0;
++    var r = (t ^ (t >>> 14)) >>> 0;
++    return r / 4294967296;
++  };
++
++  /* ---------- lifecycle ---------- */
++  Game.prototype.reset = function (seed, difficulty) {
++    var sd = (seed === undefined || seed === null ? this.seed : seed) >>> 0;
++    var df = (difficulty === undefined || difficulty === null) ? this.difficulty : (DIFFS[difficulty] ? difficulty : 'standard');
++    if (!DIFFS[df]) df = 'standard';
++    this.seed = sd;
++    this.difficulty = df;
++    this.rngState = sd >>> 0;
++    this.tick = 0;
++    this.phase = 'ready';
++    this.wave = 0;
++    this.nextId = 1;
++    this.score = 0;
++    this.combo = 0;
++    this.comboTimer = 0;
++    this.kills = 0;
++    this.waveClearAt = null;
++    this.queue = [];
++    var hp = DIFFS[df].playerHp;
++    this.player = { x: 480, y: 480, hp: hp, maxHp: hp, invuln: 0, shield: 0, spread: 1 };
++    this.bullets = [];
++    this.enemies = [];
++    this.ebullets = [];
++    this.powerups = [];
++    this.keys = Object.create(null);
++    this._emit({ type: 'reset' });
++    return this.snapshot();
++  };
++
++  Game.prototype.start = function () {
++    if (this.phase !== 'ready') return false;
++    this.phase = 'playing';
++    this._startWave(1);
++    this._emit({ type: 'start' });
++    return true;
++  };
++
++  Game.prototype.restart = function () {
++    this.reset(this.seed, this.difficulty);
++    return this.start();
++  };
++
++  Game.prototype.togglePause = function () {
++    if (this.phase === 'playing') { this.phase = 'paused'; this._emit({ type: 'pause' }); return true; }
++    if (this.phase === 'paused') { this.phase = 'playing'; this._emit({ type: 'resume' }); return true; }
++    return false;
++  };
++
++  /* ---------- input API ---------- */
++  Game.prototype.key = function (code, down) {
++    down = !!down;
++    if (MOVE_CODES[code]) {
++      if (down) this.keys[code] = true; else delete this.keys[code];
++      return;
++    }
++    if (!down) return;
++    if (code === 'KeyP') {
++      this.togglePause();
++    } else if (code === 'KeyR') {
++      this.restart();
++    } else if (code === 'Enter' || code === 'Space') {
++      if (this.phase === 'ready') this.start();
++      else if (this.phase === 'gameover' || this.phase === 'victory') this.restart();
++    }
++  };
++
++  Game.prototype.pointer = function (x, y) {
++    if (this.phase !== 'playing') return;
++    if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return;
++    this.player.x = clamp(x, PLAYER_MIN_X, PLAYER_MAX_X);
++    this.player.y = clamp(y, PLAYER_MIN_Y, PLAYER_MAX_Y);
++  };
++
++  /* ---------- stepping ---------- */
++  Game.prototype.step = function (n) {
++    if (typeof n !== 'number' || !isFinite(n) || n <= 0) return this.snapshot();
++    for (var i = 0; i < n; i++) {
++      if (this.phase !== 'playing') break;
++      this._tick();
++    }
++    return this.snapshot();
++  };
++
++  /* ---------- waves ---------- */
++  Game.prototype._startWave = function (w) {
++    var base = this.tick;
++    this.wave = w;
++    this.waveClearAt = null;
++    var q = [];
++    if (w === 5) {
++      q.push({ atTick: base + 30, kind: 'boss', x: 480 });
++      q.push({ atTick: base + 90, kind: 'dart', x: 200 });
++      q.push({ atTick: base + 120, kind: 'dart', x: 760 });
++    } else {
++      var kinds = WAVE_KINDS[w];
++      var count = WAVE_COUNTS[w];
++      for (var i = 0; i < count; i++) {
++        var kind = kinds[Math.floor(this.nextRand() * kinds.length)];
++        var x = 80 + Math.floor(this.nextRand() * 801);
++        q.push({ atTick: base + 30 + i * 30, kind: kind, x: x });
++      }
++    }
++    this.queue = q;
++    this._emit({ type: 'wave', wave: w, base: base });
++  };
++
++  Game.prototype._spawnEnemy = function (kind, x) {
++    var st = ENEMY_STATS[kind];
++    var e = {
++      id: this.nextId++, kind: kind, x: x, y: -st.r,
++      hp: st.hp, maxHp: st.hp, r: st.r, age: 0, baseX: x, vx: 0, vy: st.vy
++    };
++    this.enemies.push(e);
++    return e;
++  };
++
++  Game.prototype._spawnShard = function (x, y, vx) {
++    var e = {
++      id: this.nextId++, kind: 'shard', x: x, y: y,
++      hp: 1, maxHp: 1, r: ENEMY_STATS.shard.r, age: 0, baseX: x, vx: vx, vy: ENEMY_STATS.shard.vy
++    };
++    return e;
++  };
++
++  /* ---------- damage to player ---------- */
++  Game.prototype.hurt = function () {
++    if (this.phase !== 'playing') return false;
++    var p = this.player;
++    if (p.invuln > 0) return false;
++    if (p.shield > 0) {
++      p.shield = 0;
++      p.invuln = 60;
++      this._emit({ type: 'shieldBreak' });
++      return true;
++    }
++    p.hp -= 1;
++    p.invuln = 90;
++    this._emit({ type: 'hurt' });
++    if (p.hp <= 0) {
++      p.hp = 0;
++      this.phase = 'gameover';
++      this._emit({ type: 'gameover' });
++    }
++    return true;
++  };
++
++  /* ---------- one fixed simulation tick ---------- */
++  Game.prototype._tick = function () {
++    if (this.phase !== 'playing') return;
++    var diff = DIFFS[this.difficulty];
++    var es = diff.enemySpeed;
++    var bs = diff.bulletSpeed;
++    var p = this.player;
++    var i, e, b;
++    var tick;
++
++    /* A. tick += 1 */
++    this.tick += 1;
++    tick = this.tick;
++
++    /* B. invulnerability countdown */
++    if (p.invuln > 0) p.invuln -= 1;
++
++    /* C. keyboard movement */
++    var k = this.keys;
++    var dx = (k.ArrowRight || k.KeyD ? 1 : 0) - (k.ArrowLeft || k.KeyA ? 1 : 0);
++    var dy = (k.ArrowDown || k.KeyS ? 1 : 0) - (k.ArrowUp || k.KeyW ? 1 : 0);
++    if (dx !== 0 || dy !== 0) {
++      p.x = clamp(p.x + dx * 5, PLAYER_MIN_X, PLAYER_MAX_X);
++      p.y = clamp(p.y + dy * 5, PLAYER_MIN_Y, PLAYER_MAX_Y);
++    }
++
++    /* D. auto fire */
++    if (tick % diff.fireInterval === 0) {
++      var pattern = SPREAD_BULLETS[p.spread] || SPREAD_BULLETS[1];
++      for (i = 0; i < pattern.length; i++) {
++        this.bullets.push({
++          id: this.nextId++, x: p.x, y: p.y - 16,
++          vx: pattern[i][0], vy: pattern[i][1], dmg: 1, r: 4
++        });
++      }
++      this._emit({ type: 'shoot' });
++    }
++
++    /* E. spawn events due this tick */
++    while (this.queue.length > 0 && this.queue[0].atTick <= tick) {
++      var ev = this.queue.shift();
++      this._spawnEnemy(ev.kind, ev.x);
++    }
++
++    /* F. player bullets movement + culling */
++    for (i = 0; i < this.bullets.length; i++) {
++      b = this.bullets[i];
++      b.x += b.vx;
++      b.y += b.vy;
++    }
++    var keepB = [];
++    for (i = 0; i < this.bullets.length; i++) {
++      b = this.bullets[i];
++      if (!(b.y < -20 || b.x < -20 || b.x > 980)) keepB.push(b);
++    }
++    this.bullets = keepB;
++
++    /* G. enemy movement + escape culling */
++    var escaped = false;
++    var keepE = [];
++    for (i = 0; i < this.enemies.length; i++) {
++      e = this.enemies[i];
++      e.age += 1;
++      switch (e.kind) {
++        case 'dart':
++          e.y += 1.6 * es;
++          break;
++        case 'weaver':
++          e.y += 1.4 * es;
++          e.x = e.baseX + 70 * triWave(e.age * 0.01);
++          break;
++        case 'splitter':
++          e.y += 1.2 * es;
++          break;
++        case 'shard':
++          e.x += e.vx * es;
++          e.y += e.vy * es;
++          break;
++        case 'boss':
++          if (e.y < 110) {
++            e.y = Math.min(110, e.y + 1.0 * es);
++            e.x = e.baseX;
++          } else {
++            e.y = 110;
++            e.x = 480 + 240 * triWave(e.age * 0.003);
++          }
++          break;
++        default:
++          break;
++      }
++      if (e.y - e.r > FIELD_H || e.x + e.r < 0 || e.x - e.r > FIELD_W) {
++        escaped = true;
++        this._emit({ type: 'escape', kind: e.kind });
++      } else {
++        keepE.push(e);
++      }
++    }
++    this.enemies = keepE;
++    if (escaped) {
++      this.combo = 0;
++      this.comboTimer = 0;
++    }
++
++    /* H. boss barrage */
++    for (i = 0; i < this.enemies.length; i++) {
++      e = this.enemies[i];
++      if (e.kind === 'boss' && e.y >= 110 && e.age % 40 === 0) {
++        var bx = e.x, by = e.y + 50;
++        var vxs = [-1.2, 0, 1.2];
++        for (var j = 0; j < vxs.length; j++) {
++          this.ebullets.push({
++            id: this.nextId++, x: bx, y: by,
++            vx: vxs[j] * bs, vy: 3.0 * bs, r: 6
++          });
++        }
++        this._emit({ type: 'bossfire', x: bx, y: by });
++      }
++    }
++
++    /* I. enemy bullets movement + culling */
++    for (i = 0; i < this.ebullets.length; i++) {
++      b = this.ebullets[i];
++      b.x += b.vx;
++      b.y += b.vy;
++    }
++    var keepEB = [];
++    for (i = 0; i < this.ebullets.length; i++) {
++      b = this.ebullets[i];
++      if (!(b.y > 560 || b.x < -20 || b.x > 980)) keepEB.push(b);
++    }
++    this.ebullets = keepEB;
++
++    /* J. player bullets vs enemies */
++    var anyHit = false;
++    for (i = 0; i < this.bullets.length; i++) {
++      b = this.bullets[i];
++      for (var m = 0; m < this.enemies.length; m++) {
++        e = this.enemies[m];
++        if (e.hp > 0) {
++          var ddx = b.x - e.x, ddy = b.y - e.y, rr = b.r + e.r;
++          if (ddx * ddx + ddy * ddy <= rr * rr) {
++            e.hp -= b.dmg;
++            b.dead = true;
++            anyHit = true;
++            this._emit({ type: 'hit', x: b.x, y: b.y });
++            break;
++          }
++        }
++      }
++    }
++    if (anyHit) {
++      var keepB2 = [];
++      for (i = 0; i < this.bullets.length; i++) {
++        if (!this.bullets[i].dead) keepB2.push(this.bullets[i]);
++      }
++      this.bullets = keepB2;
++    }
++
++    /* J2. death settlement */
++    this._settleDeaths();
++
++    /* K. enemies vs player */
++    if (this.enemies.length > 0) {
++      var keepE2 = [];
++      for (i = 0; i < this.enemies.length; i++) {
++        e = this.enemies[i];
++        var kdx = e.x - p.x, kdy = e.y - p.y, krr = e.r + PLAYER_R;
++        if (kdx * kdx + kdy * kdy <= krr * krr) {
++          this._emit({ type: 'crash', kind: e.kind, x: e.x, y: e.y });
++          this.hurt();
++        } else {
++          keepE2.push(e);
++        }
++      }
++      this.enemies = keepE2;
++    }
++
++    /* L. enemy bullets vs player */
++    if (this.ebullets.length > 0) {
++      var keepEB2 = [];
++      for (i = 0; i < this.ebullets.length; i++) {
++        b = this.ebullets[i];
++        var ldx = b.x - p.x, ldy = b.y - p.y, lrr = b.r + PLAYER_R;
++        if (ldx * ldx + ldy * ldy <= lrr * lrr) {
++          this._emit({ type: 'eboom', x: b.x, y: b.y });
++          this.hurt();
++        } else {
++          keepEB2.push(b);
++        }
++      }
++      this.ebullets = keepEB2;
++    }
++
++    /* M. powerups */
++    if (this.powerups.length > 0) {
++      var keepP = [];
++      for (i = 0; i < this.powerups.length; i++) {
++        var u = this.powerups[i];
++        u.y += 1.5;
++        if (u.y > 560) continue;
++        var pdx = u.x - p.x, pdy = u.y - p.y, prr = 12 + PLAYER_R;
++        if (pdx * pdx + pdy * pdy <= prr * prr) {
++          if (u.kind === 'spread') p.spread = Math.min(3, p.spread + 1);
++          else if (u.kind === 'shield') p.shield = 1;
++          this._emit({ type: 'pickup', kind: u.kind, x: u.x, y: u.y });
++        } else {
++          keepP.push(u);
++        }
++      }
++      this.powerups = keepP;
++    }
++
++    /* N. combo timer */
++    if (this.comboTimer > 0) {
++      this.comboTimer -= 1;
++      if (this.comboTimer === 0) this.combo = 0;
++    }
++
++    /* O. wave clear / next wave */
++    if (this.phase === 'playing') {
++      if (this.waveClearAt === null && this.queue.length === 0 && this.enemies.length === 0) {
++        if (this.wave === 5) {
++          this.phase = 'victory';
++          this._emit({ type: 'victory' });
++        } else {
++          this.waveClearAt = tick + 60;
++        }
++      } else if (this.waveClearAt !== null && tick >= this.waveClearAt) {
++        this.waveClearAt = null;
++        this._startWave(this.wave + 1);
++      }
++    }
++  };
++
++  Game.prototype._settleDeaths = function () {
++    var survivors = [];
++    var shards = [];
++    var anyDeath = false;
++    var newShardsForSplitter = null;
++    for (var i = 0; i < this.enemies.length; i++) {
++      var e = this.enemies[i];
++      if (e.hp > 0) { survivors.push(e); continue; }
++      anyDeath = true;
++      this.kills += 1;
++      this.combo += 1;
++      this.comboTimer = 180;
++      var mult = 1 + Math.min(3, Math.floor((this.combo - 1) / 4));
++      this.score += ENEMY_STATS[e.kind].score * mult;
++      if (this.kills % 5 === 0) {
++        var drop = null;
++        if (this.player.spread < 3) drop = 'spread';
++        else if (this.player.shield === 0) drop = 'shield';
++        if (drop) {
++          this.powerups.push({ id: this.nextId++, kind: drop, x: e.x, y: e.y, vy: 1.5, r: 12 });
++        }
++      }
++      if (e.kind === 'splitter') {
++        shards.push(this._spawnShard(e.x - 12, e.y, -1.4));
++        shards.push(this._spawnShard(e.x + 12, e.y, 1.4));
++      }
++      this._emit({ type: 'kill', kind: e.kind, x: e.x, y: e.y, boss: e.kind === 'boss' });
++    }
++    if (anyDeath) {
++      // survivors keep their order; shards born this tick are appended at the very end
++      this.enemies = survivors.concat(shards);
++    }
++  };
++
++  /* ---------- snapshot ---------- */
++  Game.prototype.snapshot = function () {
++    var p = this.player;
++    var bullets = new Array(this.bullets.length);
++    for (var i = 0; i < this.bullets.length; i++) {
++      var b = this.bullets[i];
++      bullets[i] = { id: b.id, x: round3(b.x), y: round3(b.y) };
++    }
++    var enemies = new Array(this.enemies.length);
++    for (i = 0; i < this.enemies.length; i++) {
++      var e = this.enemies[i];
++      enemies[i] = { id: e.id, kind: e.kind, x: round3(e.x), y: round3(e.y), hp: e.hp };
++    }
++    var ebullets = new Array(this.ebullets.length);
++    for (i = 0; i < this.ebullets.length; i++) {
++      var eb = this.ebullets[i];
++      ebullets[i] = { id: eb.id, x: round3(eb.x), y: round3(eb.y) };
++    }
++    var powerups = new Array(this.powerups.length);
++    for (i = 0; i < this.powerups.length; i++) {
++      var u = this.powerups[i];
++      powerups[i] = { id: u.id, kind: u.kind, x: round3(u.x), y: round3(u.y) };
++    }
++    return {
++      tick: this.tick,
++      phase: this.phase,
++      wave: this.wave,
++      seed: this.seed >>> 0,
++      difficulty: this.difficulty,
++      rngState: this.rngState >>> 0,
++      nextId: this.nextId,
++      score: this.score,
++      combo: this.combo,
++      comboTimer: this.comboTimer,
++      kills: this.kills,
++      waveClearAt: this.waveClearAt,
++      queueRemaining: this.queue.length,
++      player: {
++        x: round3(p.x), y: round3(p.y), hp: p.hp, maxHp: p.maxHp,
++        invuln: p.invuln, shield: p.shield, spread: p.spread
++      },
++      bullets: bullets,
++      enemies: enemies,
++      ebullets: ebullets,
++      powerups: powerups
++    };
++  };
++
++  var api = {
++    DT: DT,
++    FIELD_W: FIELD_W,
++    FIELD_H: FIELD_H,
++    PLAYER_R: PLAYER_R,
++    DIFFS: DIFFS,
++    DIFF_ORDER: DIFF_ORDER,
++    ENEMY_STATS: ENEMY_STATS,
++    TOTAL_WAVES: TOTAL_WAVES,
++    SPREAD_BULLETS: SPREAD_BULLETS,
++    Game: Game,
++    triWave: triWave,
++    round3: round3
++  };
++
++  root.SFEngine = api;
++  if (typeof module !== 'undefined' && module.exports) module.exports = api;
++})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+diff --git a/favicon.svg b/favicon.svg
+new file mode 100644
+index 0000000..e4d131e
+--- /dev/null
++++ b/favicon.svg
+@@ -0,0 +1,17 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
++  <defs>
++    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
++      <stop offset="0" stop-color="#0b1a33"/>
++      <stop offset="1" stop-color="#040812"/>
++    </linearGradient>
++    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
++      <stop offset="0" stop-color="#e8f4ff"/>
++      <stop offset="1" stop-color="#8fe3ff"/>
++    </linearGradient>
++  </defs>
++  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
++  <circle cx="32" cy="32" r="26" fill="none" stroke="#38d6ff" stroke-opacity=".35" stroke-width="2"/>
++  <polygon points="32,9 41,34 32,29 23,34" fill="url(#hull)" stroke="#38d6ff" stroke-width="2" stroke-linejoin="round"/>
++  <polygon points="27,36 32,54 37,36 32,40" fill="#ffb347"/>
++  <circle cx="32" cy="24" r="3.2" fill="#0ea5e9"/>
++</svg>
+diff --git a/index.html b/index.html
+index 904d733..7f20d9f 100644
+--- a/index.html
++++ b/index.html
+@@ -3,13 +3,88 @@
+ <head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-  <title>星港防线（起始骨架 · 未实现）</title>
++  <meta name="description" content="星港防线 Starport Defense — 2D 纵向太空射击网页游戏（原生 HTML / CSS / Canvas 2D / JavaScript，离线可玩）。">
++  <title>星港防线 · Starport Defense</title>
++  <link rel="icon" type="image/svg+xml" href="favicon.svg">
++  <link rel="stylesheet" href="style.css">
+ </head>
+-<body>
+-  <h1>星港防线 · 起始骨架</h1>
+-  <p>本题为 Visual Coding 网页游戏题：请依据 <code>task/TASK.md</code> 的三轮原始需求、
+-  <code>task/docs/GAME_SPEC.md</code> 的数值与接口规格、<code>task/docs/wireframes/</code> 的参考设计稿、
+-  <code>task/data/</code> 的固定种子数据与输入回放，从零交付可运行、可交互、可渲染的「星港防线」太空射击网页游戏。</p>
+-  <p>当前骨架尚未实现任何功能（无画布、无引擎、无 window.__game）。</p>
++<body data-phase="ready">
++  <div id="app">
++    <div id="frame">
++      <header id="hud" class="hud" aria-label="游戏状态">
++        <div class="brand">
++          <span class="brand-icon" aria-hidden="true">✦</span>
++          <div class="brand-text">
++            <span class="brand-name">星港防线</span>
++            <span class="brand-sub">STARPORT DEFENSE</span>
++          </div>
++        </div>
++        <div class="hud-stats">
++          <div class="hud-item">
++            <span class="hud-label">得分</span>
++            <span id="hud-score" class="hud-value">0</span>
++          </div>
++          <div class="hud-item">
++            <span class="hud-label">生命</span>
++            <span id="hud-hp" class="hud-value hud-value-hp">3</span>
++          </div>
++          <div class="hud-item">
++            <span class="hud-label">波次</span>
++            <span id="hud-wave" class="hud-value">0/5</span>
++          </div>
++          <div class="hud-item">
++            <span class="hud-label">连击</span>
++            <span id="hud-combo" class="hud-value hud-value-combo">0</span>
++          </div>
++          <div class="hud-item">
++            <span class="hud-label">最高分</span>
++            <span id="hud-high" class="hud-value hud-value-high">0</span>
++          </div>
++        </div>
++      </header>
++
++      <main id="stage" class="stage">
++        <canvas id="game-canvas" width="960" height="540" aria-label="星港防线游戏画面">您的浏览器不支持 Canvas。</canvas>
++
++        <div id="overlay" class="overlay" role="dialog" aria-labelledby="overlay-title">
++          <div class="overlay-card">
++            <div id="overlay-badge" class="overlay-badge">STARPORT DEFENSE</div>
++            <h1 id="overlay-title">星港防线</h1>
++            <p id="overlay-text">守住星港航道，击退 5 波敌袭并摧毁旗舰。方向键 / WASD 移动，自动开火；也可在画布上按住拖动。</p>
++            <div id="overlay-actions" class="overlay-actions">
++              <label class="diff-field" for="difficulty-select">
++                <span class="diff-caption">难度</span>
++                <select id="difficulty-select" aria-label="难度选择">
++                  <option value="casual">休闲</option>
++                  <option value="standard" selected>标准</option>
++                  <option value="expert">专家</option>
++                </select>
++              </label>
++              <button id="btn-start" class="btn btn-primary" type="button">开始游戏</button>
++            </div>
++          </div>
++        </div>
++      </main>
++
++      <footer id="controls" class="controls">
++        <div class="hints" aria-hidden="true">
++          <span class="hint"><kbd>方向键</kbd><kbd>WASD</kbd> 移动</span>
++          <span class="hint"><kbd>P</kbd> 暂停</span>
++          <span class="hint"><kbd>R</kbd> 重开</span>
++          <span class="hint"><kbd>Enter</kbd> 开始 / 重开</span>
++          <span class="hint">拖动画布跟随</span>
++        </div>
++        <div class="control-buttons">
++          <button id="btn-pause" class="btn btn-ghost" type="button">暂停</button>
++          <button id="btn-restart" class="btn btn-ghost" type="button">重新开始</button>
++        </div>
++      </footer>
++    </div>
++  </div>
++
++  <script src="engine.js"></script>
++  <script src="render.js"></script>
++  <script src="audio.js"></script>
++  <script src="main.js"></script>
+ </body>
+ </html>
+diff --git a/main.js b/main.js
+new file mode 100644
+index 0000000..4b849dc
+--- /dev/null
++++ b/main.js
+@@ -0,0 +1,327 @@
++/* 星港防线 / Starport Defense — page controller: shared engine instance, DOM HUD, input, rAF loop, storage */
++(function (root) {
++  'use strict';
++
++  var W = 960, H = 540, DT = 1 / 60;
++  var HS_KEY = 'sf_highscore';
++  var DEFAULT_SEED = 20260227;
++
++  function $(id) { return document.getElementById(id); }
++
++  var els = {
++    frame: $('frame'),
++    stage: $('stage'),
++    canvas: $('game-canvas'),
++    overlay: $('overlay'),
++    overlayBadge: $('overlay-badge'),
++    overlayTitle: $('overlay-title'),
++    overlayText: $('overlay-text'),
++    overlayActions: $('overlay-actions'),
++    select: $('difficulty-select'),
++    btnStart: $('btn-start'),
++    btnPause: $('btn-pause'),
++    btnRestart: $('btn-restart'),
++    hudScore: $('hud-score'),
++    hudHp: $('hud-hp'),
++    hudWave: $('hud-wave'),
++    hudCombo: $('hud-combo'),
++    hudHigh: $('hud-high')
++  };
++
++  var engine = new root.SFEngine.Game(DEFAULT_SEED, 'standard');
++  var renderer = root.SFRender.create(els.canvas);
++  var audio = root.SFAudio.create();
++  var high = loadHigh();
++
++  /* ---------- high score storage ---------- */
++  function loadHigh() {
++    try {
++      var raw = root.localStorage.getItem(HS_KEY);
++      var v = parseInt(raw, 10);
++      return (isFinite(v) && v > 0) ? Math.floor(v) : 0;
++    } catch (e) { return 0; }
++  }
++  function saveHigh(v) {
++    try { root.localStorage.setItem(HS_KEY, String(v)); } catch (e) { /* private mode / file:// restrictions */ }
++  }
++
++  /* ---------- engine events -> presentation (FX + audio) ---------- */
++  engine.onEvent = function (ev) {
++    renderer.fx(ev);
++    switch (ev.type) {
++      case 'shoot': audio.play('shoot'); break;
++      case 'hit': audio.play('hit'); break;
++      case 'kill': audio.play('kill', ev); break;
++      case 'bossfire': audio.play('bossfire'); break;
++      case 'crash': audio.play('crash'); break;
++      case 'eboom': audio.play('hit'); break;
++      case 'hurt': audio.play('hurt'); break;
++      case 'shieldBreak': audio.play('shield'); break;
++      case 'pickup': audio.play('pickup'); break;
++      case 'wave':
++        if (ev.wave >= 2) audio.play('wave');
++        if (ev.wave === 5) audio.play('boss');
++        break;
++      case 'gameover': audio.play('gameover'); break;
++      case 'victory': audio.play('victory'); break;
++      case 'pause': audio.suspend(); break;
++      case 'resume': audio.resume(); break;
++      case 'reset': renderer.clear(); break;
++      default: break;
++    }
++  };
++
++  function setText(el, value) {
++    if (el && el.textContent !== value) el.textContent = value;
++  }
++
++  /* ---------- DOM sync ---------- */
++  function syncUI() {
++    var snap = engine.snapshot();
++
++    if (snap.score > high) {
++      high = snap.score;
++      saveHigh(high);
++    }
++
++    setText(els.hudScore, String(snap.score));
++    setText(els.hudHp, String(snap.player.hp));
++    setText(els.hudWave, snap.wave + '/5');
++    setText(els.hudCombo, String(snap.combo));
++    setText(els.hudHigh, String(high));
++
++    if (els.select.value !== snap.difficulty) els.select.value = snap.difficulty;
++    document.body.dataset.phase = snap.phase;
++    if (els.overlay.dataset.phase !== snap.phase) els.overlay.dataset.phase = snap.phase;
++
++    setText(els.btnPause, snap.phase === 'paused' ? '继续' : '暂停');
++
++    if (snap.phase === 'playing') {
++      if (!els.overlay.classList.contains('hidden')) els.overlay.classList.add('hidden');
++      els.overlay.setAttribute('aria-hidden', 'true');
++    } else {
++      if (els.overlay.classList.contains('hidden')) els.overlay.classList.remove('hidden');
++      els.overlay.setAttribute('aria-hidden', 'false');
++      if (snap.phase === 'ready') {
++        setText(els.overlayBadge, 'STARPORT DEFENSE');
++        setText(els.overlayTitle, '星港防线');
++        setText(els.overlayText, '守住星港航道，击退 5 波敌袭并摧毁旗舰。方向键 / WASD 移动，自动开火；也可在画布上按住拖动。');
++        setText(els.btnStart, '开始游戏');
++        els.overlayActions.hidden = false;
++      } else if (snap.phase === 'paused') {
++        setText(els.overlayBadge, 'PAUSED');
++        setText(els.overlayTitle, '已暂停');
++        setText(els.overlayText, '战斗已冻结。按 P 键或点击下方「继续」返回战场。');
++        els.overlayActions.hidden = true;
++      } else if (snap.phase === 'gameover') {
++        setText(els.overlayBadge, 'MISSION FAILED');
++        setText(els.overlayTitle, '游戏结束');
++        setText(els.overlayText, '最终得分：' + snap.score + ' · 抵达波次：' + snap.wave + '/5 · 击杀：' + snap.kills + ' · 最高分：' + high);
++        setText(els.btnStart, '再来一局');
++        els.overlayActions.hidden = false;
++      } else if (snap.phase === 'victory') {
++        setText(els.overlayBadge, 'MISSION COMPLETE');
++        setText(els.overlayTitle, '胜利');
++        setText(els.overlayText, '星港防线守住了！最终得分：' + snap.score + ' · 最高分：' + high + ' · 击杀：' + snap.kills);
++        setText(els.btnStart, '再来一局');
++        els.overlayActions.hidden = false;
++      }
++    }
++
++    renderer.render(snap);
++  }
++
++  /* ---------- public test / automation API ---------- */
++  var api = {
++    reset: function (seed, difficulty) {
++      engine.reset(seed, difficulty);
++      syncUI();
++      return engine.snapshot();
++    },
++    start: function () {
++      var ok = engine.start();
++      syncUI();
++      return ok;
++    },
++    step: function (n) {
++      engine.step(n);
++      syncUI();
++      return engine.snapshot();
++    },
++    snapshot: function () {
++      return engine.snapshot();
++    },
++    key: function (code, down) {
++      engine.key(code, down);
++      syncUI();
++    },
++    pointer: function (x, y) {
++      engine.pointer(x, y);
++      syncUI();
++    }
++  };
++  try {
++    Object.defineProperty(root, '__game', { value: api, writable: true, configurable: true, enumerable: true });
++  } catch (e) {
++    root.__game = api;
++  }
++
++  /* ---------- layout: fit 16:9 stage + HUD + controls inside any viewport ---------- */
++  function layout() {
++    var PAD_X = 24, PAD_Y = 20, HUD_H = 58, CTL_H = 44, GAPS = 16;
++    var availW = Math.max(240, root.innerWidth - PAD_X);
++    var availH = Math.max(135, root.innerHeight - PAD_Y - HUD_H - CTL_H - GAPS);
++    var w = Math.floor(Math.min(availW, availH * 16 / 9));
++    if (w < 240) w = 240;
++    var h = w * 9 / 16;
++    els.frame.style.width = w + 'px';
++    els.stage.style.width = w + 'px';
++    els.stage.style.height = h + 'px';
++  }
++
++  /* ---------- real user input ---------- */
++  var GAME_KEYS = {
++    ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1,
++    KeyA: 1, KeyD: 1, KeyW: 1, KeyS: 1,
++    KeyP: 1, KeyR: 1, Enter: 1, Space: 1
++  };
++  var MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'];
++
++  function isTextTarget(t) {
++    if (!t || !t.tagName) return false;
++    var tag = t.tagName;
++    return tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'OPTION';
++  }
++  function isButtonTarget(t) {
++    if (!t || !t.tagName) return false;
++    var tag = t.tagName;
++    return tag === 'BUTTON' || tag === 'A' || tag === 'INPUT';
++  }
++
++  root.addEventListener('keydown', function (e) {
++    var code = e.code;
++    if (!GAME_KEYS[code]) return;
++    if (isTextTarget(e.target)) return;
++    if ((code === 'Enter' || code === 'Space') && isButtonTarget(e.target)) return;
++    e.preventDefault();
++    audio.unlock();
++    if (e.repeat) return;
++    api.key(code, true);
++  });
++
++  root.addEventListener('keyup', function (e) {
++    var code = e.code;
++    if (!GAME_KEYS[code]) return;
++    if (code !== 'KeyP' && code !== 'KeyR' && code !== 'Enter' && code !== 'Space') e.preventDefault();
++    api.key(code, false);
++  });
++
++  root.addEventListener('blur', function () {
++    for (var i = 0; i < MOVE_KEYS.length; i++) {
++      if (engine.keys[MOVE_KEYS[i]]) api.key(MOVE_KEYS[i], false);
++    }
++  });
++
++  /* canvas pointer drag */
++  var dragging = false;
++  var activePointer = null;
++
++  function canvasPoint(e) {
++    var rect = els.canvas.getBoundingClientRect();
++    if (!rect.width || !rect.height) return null;
++    return {
++      x: (e.clientX - rect.left) * W / rect.width,
++      y: (e.clientY - rect.top) * H / rect.height
++    };
++  }
++  function handlePointer(e) {
++    var pt = canvasPoint(e);
++    if (pt) api.pointer(pt.x, pt.y);
++  }
++
++  els.canvas.addEventListener('pointerdown', function (e) {
++    if (e.pointerType === 'mouse' && e.button !== 0) return;
++    dragging = true;
++    activePointer = e.pointerId;
++    try { els.canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
++    audio.unlock();
++    handlePointer(e);
++    e.preventDefault();
++  });
++  els.canvas.addEventListener('pointermove', function (e) {
++    if (!dragging) return;
++    if (activePointer !== null && e.pointerId !== activePointer) return;
++    handlePointer(e);
++    e.preventDefault();
++  });
++  function endDrag(e) {
++    if (e && activePointer !== null && e.pointerId !== undefined && e.pointerId !== activePointer) return;
++    dragging = false;
++    activePointer = null;
++  }
++  els.canvas.addEventListener('pointerup', endDrag);
++  els.canvas.addEventListener('pointercancel', endDrag);
++  els.canvas.addEventListener('lostpointercapture', endDrag);
++  els.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
++
++  /* buttons + difficulty select */
++  els.btnStart.addEventListener('click', function () {
++    audio.unlock();
++    engine.reset(engine.seed, els.select.value);
++    engine.start();
++    syncUI();
++    try { els.btnStart.blur(); } catch (e) {}
++  });
++  els.btnRestart.addEventListener('click', function () {
++    audio.unlock();
++    engine.reset(engine.seed, engine.difficulty);
++    engine.start();
++    syncUI();
++    try { els.btnRestart.blur(); } catch (e) {}
++  });
++  els.btnPause.addEventListener('click', function () {
++    audio.unlock();
++    if (engine.phase === 'playing' || engine.phase === 'paused') engine.togglePause();
++    syncUI();
++    try { els.btnPause.blur(); } catch (e) {}
++  });
++  els.select.addEventListener('change', function () {
++    audio.unlock();
++    engine.reset(engine.seed, els.select.value);
++    syncUI();
++    try { els.select.blur(); } catch (e) {}
++  });
++
++  /* ---------- real-time loop: rAF accumulator drives step(1) ---------- */
++  var lastTs = 0;
++  var acc = 0;
++
++  function frame(ts) {
++    root.requestAnimationFrame(frame);
++    if (!lastTs) { lastTs = ts; return; }
++    var dt = (ts - lastTs) / 1000;
++    lastTs = ts;
++    if (!(dt > 0)) return;
++    if (dt > 0.1) dt = 0.1;
++    if (engine.phase === 'playing') {
++      acc += dt;
++      var steps = 0;
++      while (acc >= DT && steps < 8) {
++        engine.step(1);
++        acc -= DT;
++        steps++;
++      }
++      if (acc > DT * 4) acc = 0;
++      if (steps > 0) syncUI();
++    } else {
++      acc = 0;
++    }
++  }
++
++  /* ---------- boot ---------- */
++  layout();
++  syncUI();
++  root.addEventListener('resize', layout);
++  root.addEventListener('orientationchange', layout);
++  root.requestAnimationFrame(frame);
++})(window);
+diff --git a/render.js b/render.js
+new file mode 100644
+index 0000000..f3943ac
+--- /dev/null
++++ b/render.js
+@@ -0,0 +1,591 @@
++/* 星港防线 / Starport Defense — Canvas 2D presentation layer (pure visuals, deterministic, no timers) */
++(function (root) {
++  'use strict';
++
++  var W = 960, H = 540;
++  var BOSS_MAX_HP = 60;
++
++  function create(canvas) {
++    var ctx = canvas.getContext('2d');
++    var bg = buildBackground();
++    var stars = buildStars();
++    var particles = [];
++    var lastTick = -1;
++    var hurtFlash = 0;
++    var flashRGB = '255, 70, 100';
++    var vseed = 0x5EED1234 >>> 0;
++
++    function vrand() {
++      vseed = (Math.imul(vseed, 1664525) + 1013904223) >>> 0;
++      return vseed / 4294967296;
++    }
++
++    /* ---------- static background (pre-rendered once) ---------- */
++    function buildBackground() {
++      var c = document.createElement('canvas');
++      c.width = W; c.height = H;
++      var b = c.getContext('2d');
++      var base = b.createLinearGradient(0, 0, 0, H);
++      base.addColorStop(0, '#060a1a');
++      base.addColorStop(0.5, '#070d22');
++      base.addColorStop(1, '#040812');
++      b.fillStyle = base;
++      b.fillRect(0, 0, W, H);
++
++      function blob(x, y, r, r0, g0, b0, a0) {
++        var g = b.createRadialGradient(x, y, 0, x, y, r);
++        g.addColorStop(0, 'rgba(' + r0 + ',' + g0 + ',' + b0 + ',' + a0 + ')');
++        g.addColorStop(0.45, 'rgba(' + r0 + ',' + g0 + ',' + b0 + ',' + (a0 * 0.55) + ')');
++        g.addColorStop(1, 'rgba(' + r0 + ',' + g0 + ',' + b0 + ',0)');
++        b.fillStyle = g;
++        b.fillRect(x - r, y - r, r * 2, r * 2);
++      }
++      blob(120, 96, 320, 64, 128, 255, 0.50);
++      blob(850, 84, 300, 150, 92, 255, 0.46);
++      blob(905, 430, 300, 40, 184, 240, 0.40);
++      blob(58, 476, 300, 236, 72, 160, 0.36);
++      blob(480, 270, 360, 70, 110, 220, 0.14);
++
++      // distant planet with ring (bottom-left)
++      b.save();
++      b.translate(58, 506);
++      var pg = b.createRadialGradient(-26, -30, 6, 0, 0, 104);
++      pg.addColorStop(0, '#4f7fd6');
++      pg.addColorStop(0.55, '#27447f');
++      pg.addColorStop(1, '#0d1834');
++      b.fillStyle = pg;
++      b.beginPath(); b.arc(0, 0, 96, 0, Math.PI * 2); b.fill();
++      b.strokeStyle = 'rgba(147,197,253,0.5)';
++      b.lineWidth = 3;
++      b.beginPath(); b.ellipse(0, 0, 148, 34, -0.32, 0, Math.PI * 2); b.stroke();
++      b.strokeStyle = 'rgba(125,211,252,0.28)';
++      b.lineWidth = 6;
++      b.beginPath(); b.ellipse(0, 0, 160, 40, -0.32, Math.PI * 0.08, Math.PI * 0.92); b.stroke();
++      b.restore();
++
++      // baked far stars
++      var s1 = 0x0BADF00D >>> 0;
++      function fr() {
++        s1 = (Math.imul(s1, 1664525) + 1013904223) >>> 0;
++        return s1 / 4294967296;
++      }
++      for (var i = 0; i < 150; i++) {
++        var x = fr() * W, y = fr() * H, sz = 0.6 + fr() * 1.1, al = 0.22 + fr() * 0.5;
++        var pal = ['191,219,254', '147,197,253', '226,232,240', '254,240,138', '221,214,254'];
++        b.fillStyle = 'rgba(' + pal[Math.floor(fr() * pal.length)] + ',' + al.toFixed(3) + ')';
++        b.fillRect(Math.floor(x), Math.floor(y), sz, sz);
++      }
++
++      // faint horizon grid for the starport defense line
++      b.strokeStyle = 'rgba(56,189,248,0.06)';
++      b.lineWidth = 1;
++      for (var gx = 0; gx <= W; gx += 60) {
++        b.beginPath(); b.moveTo(gx + 0.5, 500); b.lineTo(gx + 0.5, H); b.stroke();
++      }
++      for (var gy = 508; gy <= H; gy += 10) {
++        b.beginPath(); b.moveTo(0, gy + 0.5); b.lineTo(W, gy + 0.5); b.stroke();
++      }
++      return c;
++    }
++
++    /* ---------- parallax star layers ---------- */
++    function buildStars() {
++      var defs = [
++        { count: 58, speed: 0.18, minS: 1.0, maxS: 1.5, cols: ['#cbd5e1', '#93c5fd', '#e2e8f0'] },
++        { count: 36, speed: 0.52, minS: 1.2, maxS: 2.0, cols: ['#93c5fd', '#e0f2fe', '#fde68a'] },
++        { count: 16, speed: 1.05, minS: 1.7, maxS: 2.6, cols: ['#fef3c7', '#bae6fd', '#f0abfc'] }
++      ];
++      var out = [];
++      for (var d = 0; d < defs.length; d++) {
++        var def = defs[d];
++        var arr = [];
++        for (var i = 0; i < def.count; i++) {
++          arr.push({
++            x: Math.floor(vrand() * W),
++            y: vrand() * H,
++            size: def.minS + vrand() * (def.maxS - def.minS),
++            phase: vrand() * Math.PI * 2,
++            col: def.cols[Math.floor(vrand() * def.cols.length)]
++          });
++        }
++        out.push({ speed: def.speed, stars: arr });
++      }
++      return out;
++    }
++
++    /* ---------- particles (visual only) ---------- */
++    function spawnBurst(x, y, count, colors, power) {
++      for (var i = 0; i < count; i++) {
++        if (particles.length >= 260) particles.shift();
++        var ang = vrand() * Math.PI * 2;
++        var sp = (0.35 + vrand() * 0.95) * power;
++        var life = 14 + vrand() * 18;
++        particles.push({
++          x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
++          life: life, total: life, size: 1.4 + vrand() * 2.4,
++          color: colors[Math.floor(vrand() * colors.length)]
++        });
++      }
++    }
++
++    function fx(ev) {
++      if (!ev) return;
++      switch (ev.type) {
++        case 'kill':
++          if (ev.boss) spawnBurst(ev.x, ev.y, 48, ['#ffd166', '#ff6b81', '#ffffff', '#ffb347', '#ff9f1c'], 3.2);
++          else if (ev.kind === 'splitter') spawnBurst(ev.x, ev.y, 18, ['#ffb347', '#ffe0b2', '#ffffff', '#ff8a65'], 2.1);
++          else if (ev.kind === 'shard') spawnBurst(ev.x, ev.y, 8, ['#ff8a65', '#ffe4d6', '#ffffff'], 1.6);
++          else if (ev.kind === 'weaver') spawnBurst(ev.x, ev.y, 14, ['#b388ff', '#f3e8ff', '#ffffff', '#7c3aed'], 1.9);
++          else spawnBurst(ev.x, ev.y, 12, ['#ff5d73', '#ffd0d8', '#ffffff', '#ffb347'], 1.9);
++          break;
++        case 'crash':
++          spawnBurst(ev.x, ev.y, 16, ['#ffb347', '#ffe066', '#ffffff', '#ff7a1a'], 2.3);
++          break;
++        case 'eboom':
++          spawnBurst(ev.x, ev.y, 9, ['#ff4d8d', '#ffd0e0', '#ffffff'], 1.7);
++          break;
++        case 'hurt':
++          hurtFlash = 18; flashRGB = '255, 70, 100';
++          break;
++        case 'shieldBreak':
++          hurtFlash = 14; flashRGB = '77, 184, 255';
++          break;
++        case 'pickup':
++          hurtFlash = 8; flashRGB = ev.kind === 'shield' ? '77, 184, 255' : '61, 220, 151';
++          break;
++        case 'bossfire':
++          spawnBurst(ev.x, ev.y, 6, ['#ff4d8d', '#ffd0e0'], 1.1);
++          break;
++        default:
++          break;
++      }
++    }
++
++    function clear() {
++      particles.length = 0;
++      hurtFlash = 0;
++      lastTick = -1;
++    }
++
++    function updateParticles(tick) {
++      if (tick < lastTick) { clear(); lastTick = tick; return; }
++      var dt = tick - lastTick;
++      lastTick = tick;
++      if (hurtFlash > 0) hurtFlash = Math.max(0, hurtFlash - dt);
++      if (dt <= 0 || particles.length === 0) return;
++      var step = Math.min(dt, 12);
++      var alive = [];
++      for (var i = 0; i < particles.length; i++) {
++        var p = particles[i];
++        p.life -= dt;
++        if (p.life <= 0) continue;
++        p.x += p.vx * step;
++        p.y += p.vy * step;
++        p.vx *= Math.pow(0.985, step);
++        p.vy = p.vy * Math.pow(0.985, step) + 0.02 * step;
++        alive.push(p);
++      }
++      particles = alive;
++    }
++
++    /* ---------- drawing helpers ---------- */
++    function roundRectPath(c, x, y, w, h, r) {
++      var rr = Math.min(r, w / 2, h / 2);
++      c.beginPath();
++      c.moveTo(x + rr, y);
++      c.lineTo(x + w - rr, y);
++      c.quadraticCurveTo(x + w, y, x + w, y + rr);
++      c.lineTo(x + w, y + h - rr);
++      c.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
++      c.lineTo(x + rr, y + h);
++      c.quadraticCurveTo(x, y + h, x, y + h - rr);
++      c.lineTo(x, y + rr);
++      c.quadraticCurveTo(x, y, x + rr, y);
++      c.closePath();
++    }
++
++    function drawStars(tick) {
++      for (var l = 0; l < stars.length; l++) {
++        var layer = stars[l];
++        for (var i = 0; i < layer.stars.length; i++) {
++          var s = layer.stars[i];
++          var y = (s.y + tick * layer.speed) % H;
++          if (y < 0) y += H;
++          var tw = 0.55 + 0.4 * Math.sin(tick * 0.05 + s.phase);
++          ctx.globalAlpha = Math.max(0.22, tw);
++          ctx.fillStyle = s.col;
++          ctx.fillRect(s.x, y, s.size, s.size);
++        }
++      }
++      ctx.globalAlpha = 1;
++    }
++
++    function drawPowerup(u) {
++      var x = u.x, y = u.y;
++      var col = u.kind === 'shield' ? '#4db8ff' : '#3ddc97';
++      var glow = u.kind === 'shield' ? '77, 184, 255' : '61, 220, 151';
++      var pulse = 0.5 + 0.5 * Math.sin((lastTick + u.id * 7) * 0.12);
++      ctx.beginPath();
++      ctx.arc(x, y, 15 + pulse * 1.5, 0, Math.PI * 2);
++      ctx.fillStyle = 'rgba(' + glow + ',0.20)';
++      ctx.fill();
++      ctx.beginPath();
++      ctx.arc(x, y, 12, 0, Math.PI * 2);
++      ctx.fillStyle = col;
++      ctx.fill();
++      ctx.lineWidth = 2;
++      ctx.strokeStyle = '#f0fdfa';
++      ctx.stroke();
++      ctx.beginPath();
++      ctx.arc(x - 3.5, y - 4, 3, 0, Math.PI * 2);
++      ctx.fillStyle = 'rgba(255,255,255,0.45)';
++      ctx.fill();
++      ctx.fillStyle = '#04121f';
++      ctx.font = 'bold 14px "Segoe UI", Arial, sans-serif';
++      ctx.textAlign = 'center';
++      ctx.textBaseline = 'middle';
++      ctx.fillText(u.kind === 'shield' ? 'D' : 'S', x, y + 1);
++    }
++
++    function drawDart(e) {
++      ctx.save();
++      ctx.translate(e.x, e.y);
++      ctx.beginPath();
++      ctx.moveTo(0, 15);
++      ctx.lineTo(-12.5, -11);
++      ctx.lineTo(-5, -5.5);
++      ctx.lineTo(0, -10);
++      ctx.lineTo(5, -5.5);
++      ctx.lineTo(12.5, -11);
++      ctx.closePath();
++      ctx.fillStyle = '#ff5d73';
++      ctx.fill();
++      ctx.lineWidth = 2;
++      ctx.strokeStyle = '#ffd6dd';
++      ctx.stroke();
++      ctx.beginPath();
++      ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
++      ctx.fillStyle = '#fff1f2';
++      ctx.fill();
++      ctx.fillStyle = '#ffd166';
++      ctx.fillRect(-9, -3, 3, 3);
++      ctx.fillRect(6, -3, 3, 3);
++      ctx.restore();
++    }
++
++    function drawWeaver(e) {
++      ctx.save();
++      ctx.translate(e.x, e.y);
++      ctx.beginPath();
++      ctx.moveTo(0, -17);
++      ctx.lineTo(13, 0);
++      ctx.lineTo(0, 17);
++      ctx.lineTo(-13, 0);
++      ctx.closePath();
++      ctx.fillStyle = '#b388ff';
++      ctx.fill();
++      ctx.lineWidth = 2;
++      ctx.strokeStyle = '#f3e8ff';
++      ctx.stroke();
++      ctx.beginPath();
++      ctx.moveTo(0, -8);
++      ctx.lineTo(6, 0);
++      ctx.lineTo(0, 8);
++      ctx.lineTo(-6, 0);
++      ctx.closePath();
++      ctx.fillStyle = '#5b21b6';
++      ctx.fill();
++      ctx.beginPath();
++      ctx.arc(0, 0, 3, 0, Math.PI * 2);
++      ctx.fillStyle = '#fef3c7';
++      ctx.fill();
++      ctx.restore();
++    }
++
++    function drawSplitter(e) {
++      ctx.save();
++      ctx.translate(e.x, e.y);
++      ctx.beginPath();
++      for (var i = 0; i < 6; i++) {
++        var a = i * Math.PI / 3;
++        var px = Math.cos(a) * 19, py = Math.sin(a) * 19;
++        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
++      }
++      ctx.closePath();
++      ctx.fillStyle = '#ffb347';
++      ctx.fill();
++      ctx.lineWidth = 2;
++      ctx.strokeStyle = '#fff0c2';
++      ctx.stroke();
++      ctx.beginPath();
++      for (var j = 0; j < 6; j++) {
++        var a2 = j * Math.PI / 3 + Math.PI / 6;
++        var qx = Math.cos(a2) * 9, qy = Math.sin(a2) * 9;
++        if (j === 0) ctx.moveTo(qx, qy); else ctx.lineTo(qx, qy);
++      }
++      ctx.closePath();
++      ctx.fillStyle = '#fff3d6';
++      ctx.fill();
++      ctx.beginPath();
++      ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
++      ctx.fillStyle = '#ff7a1a';
++      ctx.fill();
++      ctx.restore();
++    }
++
++    function drawShard(e) {
++      ctx.save();
++      ctx.translate(e.x, e.y);
++      ctx.beginPath();
++      ctx.moveTo(0, -9.5);
++      ctx.lineTo(7.5, 0);
++      ctx.lineTo(0, 9.5);
++      ctx.lineTo(-7.5, 0);
++      ctx.closePath();
++      ctx.fillStyle = '#ff8a65';
++      ctx.fill();
++      ctx.lineWidth = 1.8;
++      ctx.strokeStyle = '#ffe4d6';
++      ctx.stroke();
++      ctx.beginPath();
++      ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
++      ctx.fillStyle = '#fff7ed';
++      ctx.fill();
++      ctx.restore();
++    }
++
++    function drawBoss(e) {
++      ctx.save();
++      ctx.translate(e.x, e.y);
++      // wings
++      ctx.fillStyle = '#ff4d6d';
++      ctx.beginPath();
++      ctx.moveTo(-46, -14); ctx.lineTo(-54, 4); ctx.lineTo(-48, 28); ctx.lineTo(-40, 18);
++      ctx.closePath(); ctx.fill();
++      ctx.beginPath();
++      ctx.moveTo(46, -14); ctx.lineTo(54, 4); ctx.lineTo(48, 28); ctx.lineTo(40, 18);
++      ctx.closePath(); ctx.fill();
++      ctx.lineWidth = 2;
++      ctx.strokeStyle = '#ffd0d8';
++      ctx.stroke();
++
++      // main hull
++      var g = ctx.createLinearGradient(0, -36, 0, 42);
++      g.addColorStop(0, '#ff8095');
++      g.addColorStop(0.5, '#ff4d6d');
++      g.addColorStop(1, '#b3123f');
++      roundRectPath(ctx, -48, -34, 96, 76, 20);
++      ctx.fillStyle = g;
++      ctx.fill();
++      ctx.lineWidth = 3;
++      ctx.strokeStyle = '#ffd6dd';
++      ctx.stroke();
++
++      // armor plate
++      roundRectPath(ctx, -27, -19, 54, 38, 11);
++      ctx.fillStyle = '#9d174d';
++      ctx.fill();
++      ctx.lineWidth = 2;
++      ctx.strokeStyle = '#ffb3c1';
++      ctx.stroke();
++
++      // cannons
++      ctx.fillStyle = '#ffb3c1';
++      roundRectPath(ctx, -24, 34, 11, 16, 4); ctx.fill();
++      roundRectPath(ctx, 13, 34, 11, 16, 4); ctx.fill();
++      ctx.fillStyle = '#ffe066';
++      ctx.fillRect(-22, 46, 7, 4);
++      ctx.fillRect(15, 46, 7, 4);
++
++      // glowing core
++      ctx.beginPath(); ctx.arc(0, 1, 13, 0, Math.PI * 2);
++      ctx.fillStyle = '#ffd166'; ctx.fill();
++      ctx.beginPath(); ctx.arc(0, 1, 6, 0, Math.PI * 2);
++      ctx.fillStyle = '#fffbe6'; ctx.fill();
++
++      // running lights
++      ctx.fillStyle = '#ffe066';
++      ctx.beginPath(); ctx.arc(-36, -20, 4, 0, Math.PI * 2); ctx.fill();
++      ctx.beginPath(); ctx.arc(36, -20, 4, 0, Math.PI * 2); ctx.fill();
++      ctx.fillStyle = '#bae6fd';
++      ctx.beginPath(); ctx.arc(-36, 22, 3, 0, Math.PI * 2); ctx.fill();
++      ctx.beginPath(); ctx.arc(36, 22, 3, 0, Math.PI * 2); ctx.fill();
++      ctx.restore();
++
++      // flagship health bar
++      var bw = 108, bh = 8, bx = e.x - bw / 2, by = e.y - 68;
++      roundRectPath(ctx, bx - 2, by - 2, bw + 4, bh + 4, 4);
++      ctx.fillStyle = 'rgba(42,15,24,0.9)';
++      ctx.fill();
++      ctx.lineWidth = 1.5;
++      ctx.strokeStyle = '#ffb3c1';
++      ctx.stroke();
++      var frac = Math.max(0, Math.min(1, e.hp / BOSS_MAX_HP));
++      if (frac > 0) {
++        roundRectPath(ctx, bx, by, bw * frac, bh, 3);
++        ctx.fillStyle = frac > 0.35 ? '#ff4d6d' : '#ffb347';
++        ctx.fill();
++      }
++      ctx.fillStyle = '#ffe4ea';
++      ctx.font = 'bold 10px "Segoe UI", Arial, sans-serif';
++      ctx.textAlign = 'center';
++      ctx.textBaseline = 'bottom';
++      ctx.fillText('旗舰', e.x, by - 5);
++    }
++
++    function drawEnemy(e) {
++      switch (e.kind) {
++        case 'dart': drawDart(e); break;
++        case 'weaver': drawWeaver(e); break;
++        case 'splitter': drawSplitter(e); break;
++        case 'shard': drawShard(e); break;
++        case 'boss': drawBoss(e); break;
++        default: break;
++      }
++    }
++
++    function drawBullet(b) {
++      ctx.fillStyle = '#ffe066';
++      roundRectPath(ctx, b.x - 2.6, b.y - 8, 5.2, 16, 2.6);
++      ctx.fill();
++      ctx.fillStyle = '#fffde7';
++      ctx.fillRect(b.x - 1, b.y - 5.5, 2, 11);
++    }
++
++    function drawEbullet(b) {
++      ctx.beginPath();
++      ctx.arc(b.x, b.y, 10, 0, Math.PI * 2);
++      ctx.fillStyle = 'rgba(255,77,141,0.22)';
++      ctx.fill();
++      ctx.beginPath();
++      ctx.arc(b.x, b.y, 7, 0, Math.PI * 2);
++      ctx.fillStyle = '#ff4d8d';
++      ctx.fill();
++      ctx.lineWidth = 1.5;
++      ctx.strokeStyle = '#ffd0e0';
++      ctx.stroke();
++      ctx.beginPath();
++      ctx.arc(b.x - 1.2, b.y - 1.5, 2.8, 0, Math.PI * 2);
++      ctx.fillStyle = '#ffe4ef';
++      ctx.fill();
++    }
++
++    function drawPlayer(snap) {
++      var p = snap.player;
++      var x = p.x, y = p.y;
++      if (p.shield > 0) {
++        var sp = 0.65 + 0.35 * Math.sin(snap.tick * 0.18);
++        ctx.beginPath();
++        ctx.arc(x, y, 25, 0, Math.PI * 2);
++        ctx.fillStyle = 'rgba(77,184,255,0.14)';
++        ctx.fill();
++        ctx.lineWidth = 2.5;
++        ctx.strokeStyle = 'rgba(125,211,252,' + (0.65 + 0.3 * sp).toFixed(3) + ')';
++        ctx.stroke();
++      }
++      ctx.save();
++      if (p.invuln > 0) {
++        ctx.globalAlpha = (Math.floor(snap.tick / 4) % 2 === 0) ? 1 : 0.6;
++      }
++      ctx.translate(x, y);
++
++      // engine flame
++      var flick = (snap.tick % 6 < 3) ? 5 : 0;
++      ctx.beginPath();
++      ctx.moveTo(-6.5, 11);
++      ctx.lineTo(0, 21 + flick);
++      ctx.lineTo(6.5, 11);
++      ctx.closePath();
++      ctx.fillStyle = '#ff9f1c';
++      ctx.fill();
++      ctx.beginPath();
++      ctx.moveTo(-3.2, 11);
++      ctx.lineTo(0, 16 + flick * 0.6);
++      ctx.lineTo(3.2, 11);
++      ctx.closePath();
++      ctx.fillStyle = '#fff3b0';
++      ctx.fill();
++
++      // hull
++      ctx.beginPath();
++      ctx.moveTo(0, -20);
++      ctx.lineTo(5.5, -6);
++      ctx.lineTo(17, 10);
++      ctx.lineTo(7, 10);
++      ctx.lineTo(0, 5);
++      ctx.lineTo(-7, 10);
++      ctx.lineTo(-17, 10);
++      ctx.lineTo(-5.5, -6);
++      ctx.closePath();
++      ctx.fillStyle = '#e8f4ff';
++      ctx.fill();
++      ctx.lineWidth = 2;
++      ctx.strokeStyle = '#38d6ff';
++      ctx.stroke();
++
++      // wing accents
++      ctx.beginPath();
++      ctx.moveTo(-14.5, 8.5); ctx.lineTo(-6.5, 2.5); ctx.lineTo(-6.5, 8.5);
++      ctx.closePath();
++      ctx.fillStyle = '#38d6ff';
++      ctx.fill();
++      ctx.beginPath();
++      ctx.moveTo(14.5, 8.5); ctx.lineTo(6.5, 2.5); ctx.lineTo(6.5, 8.5);
++      ctx.closePath();
++      ctx.fill();
++
++      // cockpit
++      ctx.beginPath();
++      ctx.ellipse(0, -5.5, 3.4, 6.2, 0, 0, Math.PI * 2);
++      ctx.fillStyle = '#0ea5e9';
++      ctx.fill();
++      ctx.beginPath();
++      ctx.arc(0, -8, 1.7, 0, Math.PI * 2);
++      ctx.fillStyle = '#e0f2fe';
++      ctx.fill();
++      ctx.restore();
++    }
++
++    function drawParticles() {
++      for (var i = 0; i < particles.length; i++) {
++        var p = particles[i];
++        var a = Math.max(0, Math.min(1, p.life / p.total));
++        ctx.globalAlpha = a;
++        ctx.fillStyle = p.color;
++        var s = p.size * (0.5 + 0.5 * a);
++        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
++      }
++      ctx.globalAlpha = 1;
++    }
++
++    function render(snap) {
++      updateParticles(snap.tick);
++      ctx.setTransform(1, 0, 0, 1, 0, 0);
++      ctx.globalAlpha = 1;
++      ctx.globalCompositeOperation = 'source-over';
++      ctx.drawImage(bg, 0, 0);
++      drawStars(snap.tick);
++
++      var i;
++      for (i = 0; i < snap.powerups.length; i++) drawPowerup(snap.powerups[i]);
++      for (i = 0; i < snap.enemies.length; i++) drawEnemy(snap.enemies[i]);
++      for (i = 0; i < snap.bullets.length; i++) drawBullet(snap.bullets[i]);
++      for (i = 0; i < snap.ebullets.length; i++) drawEbullet(snap.ebullets[i]);
++      drawParticles();
++      drawPlayer(snap);
++
++      if (hurtFlash > 0) {
++        var fa = Math.min(0.3, hurtFlash * 0.016);
++        ctx.fillStyle = 'rgba(' + flashRGB + ',' + fa.toFixed(3) + ')';
++        ctx.fillRect(0, 0, W, H);
++        ctx.lineWidth = 6;
++        ctx.strokeStyle = 'rgba(' + flashRGB + ',' + (fa * 2.2).toFixed(3) + ')';
++        ctx.strokeRect(3, 3, W - 6, H - 6);
++      }
++    }
++
++    return { render: render, fx: fx, clear: clear };
++  }
++
++  root.SFRender = { create: create };
++})(window);
+diff --git a/style.css b/style.css
+new file mode 100644
+index 0000000..95c1a57
+--- /dev/null
++++ b/style.css
+@@ -0,0 +1,426 @@
++/* 星港防线 / Starport Defense — page chrome, HUD, overlay, controls */
++:root {
++  --bg: #03060f;
++  --panel: #0b1220;
++  --panel-2: #0f1a2e;
++  --line: rgba(56, 214, 255, 0.28);
++  --cyan: #38d6ff;
++  --cyan-soft: #8fe3ff;
++  --text: #e6eefc;
++  --muted: #a9b8d0;
++  --label: #dbe7ff;
++  --label-bg: #0b1220;
++  --danger: #ff5d73;
++  --green: #3ddc97;
++  --blue: #4db8ff;
++  --amber: #ffb347;
++  --font: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, -apple-system, Arial, sans-serif;
++}
++
++* { box-sizing: border-box; }
++
++html, body {
++  height: 100%;
++  margin: 0;
++  padding: 0;
++  overflow: hidden;
++  background: var(--bg);
++  color: var(--text);
++  font-family: var(--font);
++  -webkit-font-smoothing: antialiased;
++}
++
++body {
++  background:
++    radial-gradient(900px 520px at 10% -12%, rgba(56, 120, 255, 0.20), transparent 62%),
++    radial-gradient(820px 520px at 94% -4%, rgba(139, 92, 246, 0.17), transparent 62%),
++    radial-gradient(900px 600px at 50% 120%, rgba(8, 145, 178, 0.16), transparent 62%),
++    #03060f;
++  user-select: none;
++  -webkit-user-select: none;
++}
++
++#app {
++  width: 100vw;
++  height: 100vh;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  padding: 10px 12px;
++  overflow: hidden;
++}
++
++#frame {
++  display: flex;
++  flex-direction: column;
++  gap: 8px;
++  width: 1034px;
++  max-width: 100%;
++}
++
++/* ---------- HUD ---------- */
++.hud {
++  height: 58px;
++  flex: 0 0 58px;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 14px;
++  padding: 0 14px;
++  border-radius: 14px;
++  background: linear-gradient(180deg, #0e1830 0%, #0a1122 100%);
++  border: 1px solid var(--line);
++  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(143, 227, 255, 0.10);
++  overflow: hidden;
++}
++
++.brand {
++  display: flex;
++  align-items: center;
++  gap: 9px;
++  flex: 0 0 auto;
++  min-width: 0;
++}
++
++.brand-icon {
++  width: 30px;
++  height: 30px;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  border-radius: 9px;
++  font-size: 16px;
++  color: #04131f;
++  background: linear-gradient(145deg, #8fe3ff, #38d6ff 55%, #0e7490);
++  box-shadow: 0 0 16px rgba(56, 214, 255, 0.45);
++}
++
++.brand-text {
++  display: flex;
++  flex-direction: column;
++  line-height: 1.12;
++  white-space: nowrap;
++}
++
++.brand-name {
++  font-size: 18px;
++  font-weight: 800;
++  letter-spacing: 3px;
++  color: #eef8ff;
++}
++
++.brand-sub {
++  font-size: 9.5px;
++  letter-spacing: 2.4px;
++  color: var(--cyan-soft);
++  font-weight: 600;
++}
++
++.hud-stats {
++  display: flex;
++  align-items: center;
++  justify-content: flex-end;
++  gap: 8px;
++  flex: 1 1 auto;
++  min-width: 0;
++}
++
++.hud-item {
++  display: flex;
++  flex-direction: column;
++  align-items: flex-start;
++  justify-content: center;
++  gap: 1px;
++  min-width: 74px;
++  padding: 4px 10px 5px;
++  border-radius: 10px;
++  background: var(--label-bg);
++  border: 1px solid rgba(56, 214, 255, 0.16);
++}
++
++.hud-label {
++  font-size: 11px;
++  font-weight: 600;
++  letter-spacing: 1.5px;
++  color: var(--label);
++  background-color: var(--label-bg);
++  line-height: 1.3;
++  white-space: nowrap;
++}
++
++.hud-value {
++  font-size: 19px;
++  font-weight: 800;
++  line-height: 1.15;
++  color: #f8fafc;
++  font-variant-numeric: tabular-nums;
++  letter-spacing: 0.4px;
++  white-space: nowrap;
++}
++
++.hud-value-hp { color: #ffd0d8; }
++.hud-value-combo { color: #ffe066; }
++.hud-value-high { color: #9be7ff; }
++
++/* ---------- stage / canvas ---------- */
++.stage {
++  position: relative;
++  width: 100%;
++  aspect-ratio: 16 / 9;
++  border-radius: 16px;
++  overflow: hidden;
++  background: #050914;
++  border: 1px solid rgba(56, 214, 255, 0.36);
++  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 42px rgba(56, 214, 255, 0.10);
++  flex: 0 0 auto;
++}
++
++#game-canvas {
++  display: block;
++  width: 100%;
++  height: 100%;
++  touch-action: none;
++  user-select: none;
++  -webkit-user-select: none;
++  cursor: crosshair;
++  outline: none;
++}
++
++/* ---------- overlay ---------- */
++.overlay {
++  position: absolute;
++  inset: 0;
++  z-index: 5;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  padding: 18px;
++  background: radial-gradient(ellipse at center, rgba(4, 9, 22, 0.58), rgba(2, 5, 12, 0.86));
++  backdrop-filter: blur(2.5px);
++  -webkit-backdrop-filter: blur(2.5px);
++}
++
++.overlay.hidden { display: none !important; }
++
++.overlay-card {
++  width: min(560px, 88%);
++  padding: 20px 26px 22px;
++  border-radius: 20px;
++  text-align: center;
++  background: linear-gradient(180deg, rgba(15, 26, 50, 0.97), rgba(7, 12, 26, 0.98));
++  border: 1px solid rgba(56, 214, 255, 0.52);
++  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58), 0 0 36px rgba(56, 214, 255, 0.16), inset 0 1px 0 rgba(143, 227, 255, 0.18);
++}
++
++.overlay-badge {
++  display: inline-block;
++  margin-bottom: 8px;
++  padding: 4px 12px;
++  border-radius: 999px;
++  font-size: 10.5px;
++  font-weight: 700;
++  letter-spacing: 3px;
++  color: var(--cyan-soft);
++  background: rgba(56, 214, 255, 0.10);
++  border: 1px solid rgba(56, 214, 255, 0.28);
++}
++
++#overlay-title {
++  margin: 0 0 8px;
++  font-size: clamp(28px, 4.4vmin, 42px);
++  font-weight: 800;
++  letter-spacing: 6px;
++  color: #f2f9ff;
++  text-shadow: 0 0 22px rgba(56, 214, 255, 0.45);
++}
++
++#overlay-text {
++  margin: 0 auto 16px;
++  max-width: 470px;
++  font-size: 14.5px;
++  line-height: 1.65;
++  color: #c7d5ea;
++}
++
++.overlay-actions {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 12px;
++  flex-wrap: wrap;
++}
++
++.overlay-actions[hidden] { display: none !important; }
++
++.diff-field {
++  display: inline-flex;
++  align-items: center;
++  gap: 8px;
++  font-size: 13px;
++  color: var(--muted);
++}
++
++.diff-caption {
++  font-weight: 600;
++  letter-spacing: 1px;
++}
++
++#difficulty-select {
++  font: inherit;
++  font-size: 14px;
++  font-weight: 700;
++  color: #e8f2ff;
++  background-color: #0f1a2e;
++  border: 1px solid rgba(56, 214, 255, 0.42);
++  border-radius: 10px;
++  padding: 8px 10px;
++  min-width: 96px;
++  min-height: 38px;
++  cursor: pointer;
++}
++
++#difficulty-select:focus-visible {
++  outline: 2px solid var(--cyan);
++  outline-offset: 2px;
++}
++
++#difficulty-select option {
++  background: #0f1a2e;
++  color: #e8f2ff;
++}
++
++body[data-phase="gameover"] .overlay-card {
++  border-color: rgba(255, 93, 115, 0.6);
++  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58), 0 0 36px rgba(255, 93, 115, 0.18), inset 0 1px 0 rgba(255, 208, 216, 0.16);
++}
++body[data-phase="gameover"] #overlay-title { color: #ffd7dd; text-shadow: 0 0 22px rgba(255, 93, 115, 0.5); }
++body[data-phase="victory"] .overlay-card {
++  border-color: rgba(61, 220, 151, 0.62);
++  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58), 0 0 36px rgba(61, 220, 151, 0.2), inset 0 1px 0 rgba(196, 255, 226, 0.16);
++}
++body[data-phase="victory"] #overlay-title { color: #d9ffe9; text-shadow: 0 0 24px rgba(61, 220, 151, 0.55); }
++body[data-phase="paused"] .overlay-card { border-color: rgba(255, 224, 102, 0.55); }
++body[data-phase="paused"] #overlay-title { color: #fff3c4; text-shadow: 0 0 22px rgba(255, 224, 102, 0.4); }
++
++/* ---------- buttons ---------- */
++.btn {
++  font: inherit;
++  font-size: 14px;
++  font-weight: 700;
++  letter-spacing: 0.5px;
++  min-height: 38px;
++  padding: 8px 20px;
++  border-radius: 10px;
++  border: 1px solid #2f4f86;
++  background: #12203a;
++  color: #f1f7ff;
++  cursor: pointer;
++  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease, border-color 0.12s ease;
++}
++
++.btn:hover { transform: translateY(-1px); }
++.btn:active { transform: translateY(0); }
++.btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
++
++.btn-primary {
++  background: linear-gradient(180deg, #12a8c9, #087a99);
++  border-color: rgba(143, 227, 255, 0.85);
++  box-shadow: 0 8px 22px rgba(8, 145, 178, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
++}
++
++.btn-primary:hover { box-shadow: 0 10px 26px rgba(56, 214, 255, 0.45); }
++
++.btn-ghost {
++  min-height: 32px;
++  padding: 5px 14px;
++  font-size: 13px;
++  font-weight: 600;
++  color: #dbe9ff;
++  background: rgba(15, 26, 46, 0.85);
++  border-color: rgba(56, 214, 255, 0.30);
++}
++
++.btn-ghost:hover {
++  background: rgba(20, 36, 64, 0.95);
++  border-color: rgba(56, 214, 255, 0.65);
++}
++
++/* ---------- controls bar ---------- */
++.controls {
++  height: 44px;
++  flex: 0 0 44px;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++  padding: 0 12px 0 14px;
++  border-radius: 12px;
++  background: rgba(9, 15, 30, 0.86);
++  border: 1px solid rgba(56, 214, 255, 0.16);
++  overflow: hidden;
++}
++
++.hints {
++  display: flex;
++  align-items: center;
++  gap: 14px;
++  min-width: 0;
++  overflow: hidden;
++  white-space: nowrap;
++  font-size: 12.5px;
++  color: #a7b8d4;
++}
++
++.hint {
++  display: inline-flex;
++  align-items: center;
++  gap: 5px;
++}
++
++kbd {
++  font-family: inherit;
++  font-size: 11px;
++  font-weight: 700;
++  color: #d8ecff;
++  background: #13213c;
++  border: 1px solid rgba(56, 214, 255, 0.28);
++  border-bottom-width: 2px;
++  border-radius: 5px;
++  padding: 1px 6px;
++}
++
++.control-buttons {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  flex: 0 0 auto;
++}
++
++/* ---------- narrow viewports ---------- */
++@media (max-width: 900px) {
++  .brand-sub { display: none; }
++  .brand-name { font-size: 16px; letter-spacing: 2px; }
++  .hints .hint:nth-child(4), .hints .hint:nth-child(5) { display: none; }
++  .hud-item { min-width: 0; padding: 4px 7px 5px; }
++  .hud-value { font-size: 16px; }
++}
++
++@media (max-width: 680px) {
++  .brand-text { display: none; }
++  .hints .hint:nth-child(n+3) { display: none; }
++  .hud-label { letter-spacing: 0.5px; font-size: 10px; }
++  .hud-value { font-size: 14px; }
++}
++
++/* compact overlay for short / narrow stages (phones in portrait or landscape) */
++@media (max-width: 720px), (max-height: 560px) {
++  .overlay { padding: 6px; }
++  .overlay-card { width: min(560px, 96%); padding: 8px 12px 10px; border-radius: 12px; }
++  .overlay-badge { display: none; }
++  #overlay-title { font-size: 20px; letter-spacing: 3px; margin-bottom: 3px; }
++  #overlay-text { font-size: 11px; line-height: 1.4; margin-bottom: 8px; max-width: 330px; }
++  .overlay-actions { gap: 6px; }
++  .diff-field { font-size: 11px; gap: 4px; }
++  #difficulty-select { min-width: 70px; min-height: 28px; padding: 3px 6px; font-size: 12px; border-radius: 8px; }
++  #btn-start { min-height: 28px; padding: 4px 12px; font-size: 12px; border-radius: 8px; }
++}
+diff --git a/tests/engine.test.js b/tests/engine.test.js
+new file mode 100644
+index 0000000..8881eda
+--- /dev/null
++++ b/tests/engine.test.js
+@@ -0,0 +1,262 @@
++/* Node self-tests for the deterministic engine. Run: node tests/engine.test.js */
++'use strict';
++const fs = require('fs');
++const path = require('path');
++const assert = require('assert');
++const { Game, DIFFS, DT } = require('../engine.js');
++
++const DATA = path.join(__dirname, '..', '..', 'task', 'data');
++let passed = 0, failed = 0;
++function test(name, fn) {
++  try { fn(); passed++; console.log('  ok  ' + name); }
++  catch (err) { failed++; console.log('FAIL  ' + name + '\n      ' + (err && err.message)); }
++}
++
++function runReplay(replay) {
++  const g = new Game();
++  g.reset(replay.seed, replay.difficulty);
++  g.start();
++  const byTick = new Map();
++  for (const ev of replay.events) {
++    if (!byTick.has(ev.tick)) byTick.set(ev.tick, []);
++    byTick.get(ev.tick).push(ev);
++  }
++  const cps = new Set(replay.checkpoints || []);
++  const out = {};
++  for (let t = 0; t < replay.final_tick; t++) {
++    const evs = byTick.get(t);
++    if (evs) {
++      for (const ev of evs) {
++        if (ev.type === 'key') g.key(ev.code, ev.down);
++        else if (ev.type === 'pointer') g.pointer(ev.x, ev.y);
++      }
++    }
++    g.step(1);
++    if (cps.has(t + 1)) out[t + 1] = g.snapshot();
++  }
++  if (cps.has(replay.final_tick)) out[replay.final_tick] = g.snapshot();
++  return { final: g.snapshot(), checkpoints: out };
++}
++
++function replayFile(name) {
++  return JSON.parse(fs.readFileSync(path.join(DATA, 'inputs', name), 'utf8'));
++}
++function spawnsFile() {
++  return JSON.parse(fs.readFileSync(path.join(DATA, 'spawns.json'), 'utf8'));
++}
++
++console.log('engine tests');
++
++test('reset(20260227, standard) initial snapshot', () => {
++  const g = new Game();
++  const s = g.reset(20260227, 'standard');
++  assert.deepStrictEqual(s, {
++    tick: 0, phase: 'ready', wave: 0, seed: 20260227, difficulty: 'standard',
++    rngState: 20260227, nextId: 1, score: 0, combo: 0, comboTimer: 0, kills: 0,
++    waveClearAt: null, queueRemaining: 0,
++    player: { x: 480, y: 480, hp: 3, maxHp: 3, invuln: 0, shield: 0, spread: 1 },
++    bullets: [], enemies: [], ebullets: [], powerups: []
++  });
++  assert.strictEqual(g.start(), true);
++  assert.strictEqual(g.start(), false);
++  assert.strictEqual(g.snapshot().phase, 'playing');
++  assert.strictEqual(g.snapshot().wave, 1);
++});
++
++test('step() is a no-op unless playing', () => {
++  const g = new Game();
++  g.reset(1, 'standard');
++  const a = g.snapshot();
++  g.step(50);
++  assert.deepStrictEqual(g.snapshot(), a);
++});
++
++test('first shot timing per difficulty and bullet kinematics', () => {
++  for (const [diff, fire] of [['casual', 10], ['standard', 12], ['expert', 14]]) {
++    const g = new Game();
++    g.reset(20260227, diff);
++    g.start();
++    g.step(fire - 1);
++    assert.strictEqual(g.snapshot().bullets.length, 0, diff + ' too early');
++    g.step(1);
++    const s = g.snapshot();
++    assert.strictEqual(s.bullets.length, 1, diff + ' shot missing');
++    assert.deepStrictEqual(s.bullets[0], { id: 1, x: 480, y: 454 });
++  }
++});
++
++test('player movement, clamp, pointer and keys', () => {
++  const g = new Game();
++  g.reset(7, 'standard');
++  g.start();
++  g.key('ArrowLeft', true); g.key('ArrowUp', true);
++  g.step(1);
++  let s = g.snapshot();
++  assert.strictEqual(s.player.x, 475); assert.strictEqual(s.player.y, 475);
++  g.step(200);
++  s = g.snapshot();
++  assert.strictEqual(s.player.x, 14); assert.strictEqual(s.player.y, 14);
++  g.key('ArrowLeft', false); g.key('ArrowUp', false);
++  g.key('KeyD', true); g.key('KeyS', true); g.step(1);
++  s = g.snapshot();
++  assert.strictEqual(s.player.x, 19); assert.strictEqual(s.player.y, 19);
++  g.key('KeyD', false); g.key('KeyS', false);
++  g.pointer(2000, -50);
++  s = g.snapshot();
++  assert.strictEqual(s.player.x, 946); assert.strictEqual(s.player.y, 14);
++  g.pointer(300.5, 420.25);
++  s = g.snapshot();
++  assert.strictEqual(s.player.x, 300.5); assert.strictEqual(s.player.y, 420.25);
++});
++
++test('pause / resume / restart / Enter semantics', () => {
++  const g = new Game();
++  g.reset(20260227, 'standard');
++  g.start();
++  g.step(40);
++  const pausedAt = g.snapshot().tick;
++  g.key('KeyP', true);
++  assert.strictEqual(g.snapshot().phase, 'paused');
++  g.step(30);
++  assert.strictEqual(g.snapshot().tick, pausedAt);
++  g.key('KeyP', false);
++  assert.strictEqual(g.snapshot().phase, 'paused');
++  g.key('KeyP', true);
++  assert.strictEqual(g.snapshot().phase, 'playing');
++  g.key('KeyR', true);
++  const s = g.snapshot();
++  assert.strictEqual(s.phase, 'playing'); assert.strictEqual(s.tick, 0); assert.strictEqual(s.wave, 1);
++  const fresh = new Game(); fresh.reset(20260227, 'standard'); fresh.start();
++  assert.deepStrictEqual(s, fresh.snapshot());
++  g.key('KeyP', true);
++  g.key('Enter', true);
++  assert.strictEqual(g.snapshot().phase, 'paused', 'Enter must not resume from pause');
++});
++
++test('PRNG wave composition matches spawns.json (seed 20260227)', () => {
++  const sp = spawnsFile();
++  const g = new Game();
++  g.reset(20260227, 'casual');
++  // emulate wave starts at recorded ticks to check PRNG draws only
++  for (const w of sp.waves) {
++    if (w.wave === 5) break;
++    g.tick = w.startTick;
++    g._startWave(w.wave);
++    const evs = g.queue.map(q => ({ atTick: q.atTick, kind: q.kind, x: q.x }));
++    assert.deepStrictEqual(evs, w.events, 'wave ' + w.wave);
++  }
++});
++
++test('idle standard: gameover at 3315, score 550, kills 4, wave 5', () => {
++  const g = new Game();
++  g.reset(20260227, 'standard');
++  g.start();
++  g.step(10000);
++  const s = g.snapshot();
++  assert.strictEqual(s.phase, 'gameover');
++  assert.strictEqual(s.tick, 3315);
++  assert.strictEqual(s.score, 550);
++  assert.strictEqual(s.kills, 4);
++  assert.strictEqual(s.wave, 5);
++  assert.strictEqual(s.player.hp, 0);
++  const frozen = JSON.stringify(g.snapshot());
++  g.step(50);
++  assert.strictEqual(JSON.stringify(g.snapshot()), frozen);
++});
++
++test('idle casual: gameover at 4227', () => {
++  const g = new Game();
++  g.reset(20260227, 'casual');
++  g.start();
++  g.step(10000);
++  const s = g.snapshot();
++  assert.strictEqual(s.phase, 'gameover');
++  assert.strictEqual(s.tick, 4227);
++  assert.strictEqual(s.player.hp, 0);
++});
++
++test('idle expert: gameover at 2378', () => {
++  const g = new Game();
++  g.reset(20260227, 'expert');
++  g.start();
++  g.step(10000);
++  const s = g.snapshot();
++  assert.strictEqual(s.phase, 'gameover');
++  assert.strictEqual(s.tick, 2378);
++  assert.strictEqual(s.player.hp, 0);
++});
++
++test('replay-01 final: tick 260, score 100, kills 1, hp 3', () => {
++  const r = runReplay(replayFile('replay-01.json')).final;
++  assert.strictEqual(r.tick, 260, 'tick');
++  assert.strictEqual(r.score, 100, 'score');
++  assert.strictEqual(r.kills, 1, 'kills');
++  assert.strictEqual(r.player.hp, 3, 'hp');
++});
++
++test('replay-03 final: tick 600, score 200, kills 2', () => {
++  const r = runReplay(replayFile('replay-03.json')).final;
++  assert.strictEqual(r.tick, 600, 'tick');
++  assert.strictEqual(r.score, 200, 'score');
++  assert.strictEqual(r.kills, 2, 'kills');
++});
++
++test('replay-victory full clear matches spec numbers', () => {
++  const rep = replayFile('replay-victory.json');
++  const res = runReplay(rep);
++  const f = res.final;
++  assert.strictEqual(f.phase, 'victory', 'phase');
++  assert.strictEqual(f.wave, 5, 'wave');
++  assert.strictEqual(f.tick, 3077, 'tick');
++  assert.strictEqual(f.score, 14200, 'score');
++  assert.strictEqual(f.kills, 51, 'kills');
++  assert.strictEqual(f.player.spread, 3, 'spread');
++  assert.strictEqual(f.player.hp, 5, 'hp');
++  assert.strictEqual(f.player.shield, 0, 'shield');
++  const c600 = res.checkpoints[600], c1800 = res.checkpoints[1800];
++  assert.strictEqual(c600.score, 800, '600 score'); assert.strictEqual(c600.combo, 6, '600 combo');
++  assert.strictEqual(c600.kills, 6, '600 kills'); assert.strictEqual(c600.wave, 2, '600 wave');
++  assert.strictEqual(c600.player.spread, 2, '600 spread');
++  assert.strictEqual(c1800.score, 6950, '1800 score'); assert.strictEqual(c1800.combo, 1, '1800 combo');
++  assert.strictEqual(c1800.kills, 32, '1800 kills'); assert.strictEqual(c1800.wave, 3, '1800 wave');
++  assert.strictEqual(c1800.player.spread, 3, '1800 spread');
++});
++
++test('replay determinism: identical snapshots across two runs', () => {
++  for (const name of ['replay-01.json', 'replay-02.json', 'replay-03.json']) {
++    const rep = replayFile(name);
++    const a = runReplay(rep), b = runReplay(rep);
++    assert.deepStrictEqual(a, b, name);
++  }
++});
++
++test('snapshot keys exactly match the spec', () => {
++  const g = new Game();
++  g.reset(5, 'expert');
++  g.start();
++  g.step(120);
++  const s = g.snapshot();
++  assert.deepStrictEqual(Object.keys(s), ['tick', 'phase', 'wave', 'seed', 'difficulty', 'rngState', 'nextId', 'score', 'combo', 'comboTimer', 'kills', 'waveClearAt', 'queueRemaining', 'player', 'bullets', 'enemies', 'ebullets', 'powerups']);
++  assert.deepStrictEqual(Object.keys(s.player), ['x', 'y', 'hp', 'maxHp', 'invuln', 'shield', 'spread']);
++  for (const b of s.bullets) assert.deepStrictEqual(Object.keys(b), ['id', 'x', 'y']);
++  for (const e of s.enemies) assert.deepStrictEqual(Object.keys(e), ['id', 'kind', 'x', 'y', 'hp']);
++  for (const b of s.ebullets) assert.deepStrictEqual(Object.keys(b), ['id', 'x', 'y']);
++  for (const u of s.powerups) assert.deepStrictEqual(Object.keys(u), ['id', 'kind', 'x', 'y']);
++});
++
++test('difficulty table and alternate seeds stay deterministic', () => {
++  assert.strictEqual(DIFFS.casual.playerHp, 5);
++  assert.strictEqual(DIFFS.standard.playerHp, 3);
++  assert.strictEqual(DIFFS.expert.playerHp, 2);
++  assert.strictEqual(DIFFS.casual.enemySpeed, 0.85);
++  assert.strictEqual(DIFFS.expert.bulletSpeed, 1.25);
++  assert.strictEqual(DIFFS.expert.fireInterval, 14);
++  const g1 = new Game(10154, 'casual'), g2 = new Game(10154, 'casual');
++  g1.reset(10154, 'casual'); g2.reset(10154, 'casual');
++  g1.start(); g2.start();
++  g1.step(700); g2.step(700);
++  assert.deepStrictEqual(g1.snapshot(), g2.snapshot());
++});
++
++console.log('\n' + passed + ' passed, ' + failed + ' failed');
++process.exit(failed ? 1 : 0);
